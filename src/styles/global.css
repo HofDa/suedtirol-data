@@ -27,6 +27,9 @@
 
   /* Concentration groups */
   --w0: #11604a; --w1: #6eae86; --w2: #d3dfd5;
+  /* Apple varieties: validated categorical palette, slot order 1–7 (colour follows the variety) */
+  --v-gala: #257de0; --v-pink: #f47230; --v-granny: #00b894; --v-golden: #f2a600;
+  --v-red: #ee7fac; --v-club: #008a17; --v-fuji: #6a4ce2;
 
   color-scheme: light;
 }
@@ -53,6 +56,8 @@
     --nodata: repeating-linear-gradient(45deg, #333b37 0 3px, #262d2a 3px 6px);
     --nodata-fill: #39413d;
     --w0: #6fd09a; --w1: #2f7d5c; --w2: #2a3631;
+    --v-gala: #338ced; --v-pink: #e76624; --v-granny: #00a888; --v-golden: #d28e05;
+    --v-red: #e24d8b; --v-club: #0aac23; --v-fuji: #9887ef;
     color-scheme: dark;
   }
 }
@@ -345,20 +350,21 @@ html:not(.js) .step { grid-area: auto; opacity: 1; transform: none; }
 .layer.enter .yield-bar { height: calc(var(--h) * (100cqh - 7rem)); }
 .yield p { font-weight: 600; font-size: .875rem; }
 
-/* Varieties */
-.varieties .series path { fill: none; stroke: var(--ink-2); stroke-width: 2; opacity: .5; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke .4s, opacity .4s, stroke-width .4s; }
-.layer.enter .varieties .series path { stroke-dashoffset: 0; transition: stroke-dashoffset 1.4s ease, stroke .4s, opacity .4s, stroke-width .4s; }
-.varieties .series circle { fill: var(--ink-2); opacity: .5; transition: fill .4s, opacity .4s; }
-.varieties .series text { font-size: 11.5px; font-weight: 600; fill: var(--ink-2); transition: fill .4s; }
-.varieties .series text tspan { font-weight: 400; }
-.stage[data-step='golden'] .series.golden path, .stage[data-step='club'] .series.club path { opacity: 1; stroke-width: 3.5; }
-.stage[data-step='golden'] .series.golden circle, .stage[data-step='club'] .series.club circle { opacity: 1; }
-.stage[data-step='golden'] .series.golden path { stroke: var(--accent); }
-.stage[data-step='golden'] .series.golden circle { fill: var(--accent); }
-.stage[data-step='golden'] .series.golden text { fill: var(--accent); font-weight: 750; }
-.stage[data-step='club'] .series.club path { stroke: var(--warm); }
-.stage[data-step='club'] .series.club circle { fill: var(--warm); }
-.stage[data-step='club'] .series.club text { fill: var(--warm); font-weight: 750; }
+/* Varieties: every variety keeps its colour; the step in focus is drawn bold, the rest recede */
+.series.gala, .pline.gala { --c: var(--v-gala); } .series.pink, .pline.pink { --c: var(--v-pink); }
+.series.granny { --c: var(--v-granny); } .series.golden, .pline.golden { --c: var(--v-golden); }
+.series.red { --c: var(--v-red); } .series.club { --c: var(--v-club); } .series.fuji { --c: var(--v-fuji); }
+.pline.avg { --c: var(--ink); }
+.varieties .series path { fill: none; stroke: var(--c); stroke-width: 2.5; stroke-dasharray: 1; stroke-dashoffset: 1; transition: opacity .4s, stroke-width .4s; }
+.layer.enter .varieties .series path { stroke-dashoffset: 0; transition: stroke-dashoffset 1.4s ease, opacity .4s, stroke-width .4s; }
+.varieties .series circle, .chart-svg .swatch { fill: var(--c); }
+.varieties .series { transition: opacity .4s; }
+.varieties .series text, .prices-chart .pline text { font-size: 11.5px; font-weight: 600; fill: var(--ink); }
+.varieties .series text tspan, .prices-chart .pline text tspan { font-weight: 400; fill: var(--ink-2); }
+.stage[data-step='golden'] .series:not(.golden) :is(path, circle), .stage[data-step='club'] .series:not(.club) :is(path, circle) { opacity: .45; }
+.stage[data-step='golden'] .series:not(.golden) text, .stage[data-step='club'] .series:not(.club) text { fill: var(--ink-2); }
+.stage[data-step='golden'] .series.golden path, .stage[data-step='club'] .series.club path { stroke-width: 4; }
+.stage[data-step='golden'] .series.golden text, .stage[data-step='club'] .series.club text { font-weight: 800; }
 
 /* Horizontal bars (prices, exports) */
 .layer-prices, .layer-exports { justify-content: center; gap: 12px; }
@@ -371,8 +377,9 @@ html:not(.js) .step { grid-area: auto; opacity: 1; transform: none; }
 .layer.enter .hbar-track i { transform: scaleX(1); transition: transform .7s cubic-bezier(.3, .7, .2, 1) calc(var(--i) * 60ms); }
 .hbar-value { text-align: right; font-weight: 650; }
 .hbar-row.hl i { background: var(--accent); }
-.hbar-row.hl-warm i { background: var(--warm); }
-.hbar-row.hl-warm .hbar-name, .hbar-row.hl-warm .hbar-value { color: var(--warm); }
+.hbar-row.v-golden i { background: var(--v-golden); }
+.hbar-row.v-pink i { background: var(--v-pink); }
+.hbar-row.v-golden .hbar-name, .hbar-row.v-golden .hbar-value { font-weight: 800; }
 
 /* Closing apple */
 .apple-art { width: min(60%, 260px); height: auto; margin: auto; overflow: visible; }
@@ -478,18 +485,12 @@ body.hub { min-height: 100dvh; }
   .tick { animation: none; }
 }
 
-/* Payout lines */
-.prices-chart .pline path { fill: none; stroke: var(--ink-2); stroke-width: 2; opacity: .55; stroke-dasharray: 1; stroke-dashoffset: 1; }
+/* Payout lines: same variety colours as above, average in ink */
+.prices-chart .pline path { fill: none; stroke: var(--c); stroke-width: 2.5; stroke-dasharray: 1; stroke-dashoffset: 1; }
 .layer.enter .prices-chart .pline path { stroke-dashoffset: 0; transition: stroke-dashoffset 1.4s ease; }
-.prices-chart .pline circle { fill: var(--ink-2); opacity: .55; }
-.prices-chart .pline text { font-size: 11.5px; font-weight: 600; fill: var(--ink-2); }
-.prices-chart .pline text tspan { font-weight: 400; }
-.prices-chart .pline.golden path { stroke: var(--accent); stroke-width: 3.5; opacity: 1; }
-.prices-chart .pline.golden circle { fill: var(--accent); opacity: 1; }
-.prices-chart .pline.golden text { fill: var(--accent); font-weight: 750; }
-.prices-chart .pline.avg path { stroke: var(--ink); opacity: .8; stroke-dasharray: 1; }
-.prices-chart .pline.avg circle { fill: var(--ink); opacity: .8; }
-.prices-chart .pline.avg text { fill: var(--ink); }
+.prices-chart .pline circle { fill: var(--c); }
+.prices-chart .pline.golden path { stroke-width: 4; }
+.prices-chart .pline.avg path, .prices-chart .pline.avg circle { opacity: .75; }
 .stage[data-step='revenue'] .vbar.max { fill: var(--accent); }
 
 /* Growers */

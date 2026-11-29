@@ -55,11 +55,12 @@ const vYears = Object.keys(varieties).map(Number);
 const share = (year: number, keys: string[]) => (keys.reduce((sum, k) => sum + (varieties[year][k] ?? 0), 0) / varieties[year].Gesamt) * 100;
 const club = ['Kanzi', 'envy', 'yello'];
 const series = [
-  { key: 'golden', label: 'Golden', keys: ['Golden Delicious'] },
+  // Order = colour slot order of the validated categorical palette (--v-* in global.css).
   { key: 'gala', label: 'Gala', keys: ['Gala'] },
   { key: 'pink', label: 'Pink Lady', keys: ['Cripps Pink'] },
-  { key: 'red', label: 'Red Del.', keys: ['Red Delicious'] },
   { key: 'granny', label: 'Granny', keys: ['Granny Smith'] },
+  { key: 'golden', label: 'Golden', keys: ['Golden Delicious'] },
+  { key: 'red', label: 'Red Del.', keys: ['Red Delicious'] },
   { key: 'club', label: t('Club', 'Club', 'Club'), keys: club },
   { key: 'fuji', label: 'Fuji', keys: ['Fuji'] },
 ];
@@ -348,7 +349,8 @@ const list = Object.keys(places).map((id) => [id, name(id)] as const).sort((a, b
           <g class={`series ${l.key}`}>
             <path d={l.d} pathLength="1" />
             {l.points.map((p) => <circle cx={p.x} cy={p.y} r="3" />)}
-            <text x={R - 142} y={endY[l.key] + 4}>{l.label} <tspan>{whole.format(l.points.at(-1)!.v)} %</tspan></text>
+            <rect class="swatch" x={R - 142} y={endY[l.key] - 6} width="11" height="11" rx="2" />
+            <text x={R - 126} y={endY[l.key] + 4}>{l.label} <tspan>{whole.format(l.points.at(-1)!.v)} %</tspan></text>
           </g>
         ))}
       </svg>
@@ -358,7 +360,7 @@ const list = Object.keys(places).map((id) => [id, name(id)] as const).sort((a, b
       <p class="layer-title">{t(`Auszahlungspreis ${priceYear}, Cent je kg Tafelobst`, `Prezzo liquidato ${priceYear}, centesimi al kg`, `Prisc paié ${priceYear}, cënts al kg`)}</p>
       <div class="hbars">
         {priceRows.map((row, i) => (
-          <div class={`hbar-row ${row.key === 'Golden Delicious' ? 'hl-warm' : ''} ${i === 0 ? 'hl' : ''}`} style={`--w:${row.value / dearest.value};--i:${i}`}>
+          <div class={`hbar-row ${row.key === 'Golden Delicious' ? 'v-golden' : row.key === 'Cripps Pink' ? 'v-pink' : ''}`} style={`--w:${row.value / dearest.value};--i:${i}`}>
             <span class="hbar-name">{row.label}</span>
             <span class="hbar-track"><i></i></span>
             <span class="hbar-value">{priceFormat.format(row.value)}</span>
@@ -377,7 +379,8 @@ const list = Object.keys(places).map((id) => [id, name(id)] as const).sort((a, b
           <g class={`pline ${l.key}`}>
             <path d={l.d} pathLength="1" />
             {l.points.map((p) => <circle cx={px(p.year)} cy={py(p.value)} r="3" />)}
-            <text x={R - 142} y={priceEndY[l.key] + 4}>{l.label} <tspan>{priceFormat.format(l.last.value)}</tspan></text>
+            <rect class="swatch" x={R - 142} y={priceEndY[l.key] - 6} width="11" height="11" rx="2" />
+            <text x={R - 126} y={priceEndY[l.key] + 4}>{l.label} <tspan>{priceFormat.format(l.last.value)}</tspan></text>
           </g>
         ))}
         {[25, 50, 75, 100].map((v) => <text class="glabel" x={L + 30} y={py(v) - 6}>{v} ct</text>)}
