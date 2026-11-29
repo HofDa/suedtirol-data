@@ -18,7 +18,7 @@ npm run build
 
 - `npm run import` lädt die ASTAT-Tourismuszeitreihe und die GeoBrowser-Gemeindegrenzen nach `src/data/tourism.json` und `src/data/municipalities.json`. Alternativ akzeptiert der Befehl lokale XLSX- und GeoJSON-Dateien in dieser Reihenfolge.
 - `npm run import:apples` lädt über die ISTAT-SDMX-Schnittstelle Apfelfläche und -ernte für Südtirol und Italien sowie die Landwirtschaftszählung 2020 je Gemeinde nach `src/data/apples.json`. Jahre, in denen ISTAT die Vorjahreswerte unverändert wiederholt (derzeit 2020), werden als Lücke gespeichert.
-- `src/data/apple-reports.json` enthält Werte aus PDF-Berichten: Sortenflächen 2009–2024 (Agrar- und Forstbericht, Tätigkeitsberichte des Apfelkonsortiums), Auszahlungspreise 2022–2024 und Exporte in Drittländer 2020–2024. Die Sortenflächen erzeugt `scripts/parse-varieties.py`; das Skript nennt die Quell-PDFs und prüft jedes Jahr gegen die Gesamtfläche der Tabelle.
+- `src/data/apple-reports.json` enthält Werte aus PDF-Berichten: Sortenflächen 2009–2024 (Agrar- und Forstbericht, Tätigkeitsberichte des Apfelkonsortiums; 2020 aus dem Tätigkeitsbericht 2020/21), Auszahlungspreise des Raiffeisenverbands je Sorte für die Ernten 2008–2019 und 2022–2024, Betriebe im g.g.A.-Kontrollsystem, den Vermarktungsanteil der Genossenschaften und Exporte in Drittländer 2020–2024. Preise, Betriebe und Exporte sind von Hand aus den Tabellen übertragen; Abweichungen in den Quellen stehen im Feld `note`. Die Sortenflächen bis 2019 und ab 2022 erzeugt `scripts/parse-varieties.py`; das Skript nennt die Quell-PDFs und prüft jedes Jahr gegen die Gesamtfläche der Tabelle.
 
 ## Aufbau
 

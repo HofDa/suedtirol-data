@@ -3,7 +3,7 @@ import tourism from './data/tourism.json';
 import { langOf, localeOf, nameOf, translator } from './i18n';
 import { createStory } from './story';
 
-type Measure = 'share' | 'fruit' | 'vineyard';
+type Measure = 'share' | 'fruit' | 'vineyard' | 'farms';
 type Census = { fruit: number; vineyard: number; farmland: number; fruitFarms: number };
 
 const lang = langOf(document.documentElement.lang);
@@ -57,6 +57,12 @@ const scales: Record<Measure, { bins: number[]; labels: string[]; caption: strin
     labels: ['0', '1', '25', '100', '250', '500', '1.000 ha'],
     caption: t('Weinbaufläche in Hektar, 2020', 'Superficie a vite in ettari, 2020', 'Superfice da vigna in ettars, 2020'),
     value: (c) => c.vineyard,
+  },
+  farms: {
+    bins: [0, 1, 10, 25, 50, 100, 200],
+    labels: ['0', '1', '10', '25', '50', '100', '200'],
+    caption: t('Betriebe mit Obstanlagen, 2020', 'Aziende con frutteti, 2020', 'Aziendes cun pomeredes, 2020'),
+    value: (c) => c.fruitFarms,
   },
 };
 

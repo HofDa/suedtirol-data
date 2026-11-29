@@ -1,7 +1,7 @@
 {
  "sources": {
   "varieties": "Agrar- und Forstbericht der Autonomen Provinz Bozen 2010–2019; Südtiroler Apfelkonsortium, Tätigkeitsberichte 2023/24 und 2024/25",
-  "prices": "Raiffeisenverband Südtirol, in: Südtiroler Apfelkonsortium, Tätigkeitsberichte 2023/24 und 2024/25",
+  "prices": "Raiffeisenverband Südtirol, in: Agrar- und Forstbericht 2010, 2013, 2015, 2017, 2018, 2019; Apfelkonsortium, Tätigkeitsberichte 2020/21, 2023/24, 2024/25",
   "exports": "Agrar- und Forstbericht 2024, in: Südtiroler Apfelkonsortium, Tätigkeitsbericht 2024/25"
  },
  "varieties": {
@@ -196,6 +196,30 @@
    "Birnen": 33.9,
    "Gesamt": 18352.0
   },
+  "2020": {
+   "Golden Delicious": 4918.2,
+   "Gala": 3868.6,
+   "Red Delicious": 1971.2,
+   "Granny Smith": 1243.5,
+   "Fuji": 1143.9,
+   "Cripps Pink": 1106.9,
+   "Braeburn": 744.0,
+   "Kanzi": 548.4,
+   "Pinova": 374.2,
+   "envy": 329.9,
+   "Morgenduft": 125.4,
+   "yello": 80.1,
+   "Jonagold": 79.6,
+   "Topaz": 67.6,
+   "Roho": 64.5,
+   "Stayman Winesap": 32.0,
+   "Idared": 21.9,
+   "Rubens": 16.4,
+   "Elstar": 6.6,
+   "andere": 1250.2,
+   "Birnen": 40.2,
+   "Gesamt": 18033.3
+  },
   "2022": {
    "Golden Delicious": 4264.9,
    "Gala": 3687.0,
@@ -267,66 +291,6 @@
    "andere": 2495.9,
    "Birnen": 43.3,
    "Gesamt": 17596.7
-  }
- },
- "prices": {
-  "unit": "Eurocent/kg, Tafelware",
-  "years": [
-   2022,
-   2023,
-   2024
-  ],
-  "values": {
-   "Cripps Pink": [
-    98.9,
-    80.8,
-    82.0
-   ],
-   "envy": [
-    68.1,
-    66.6,
-    73.5
-   ],
-   "Kanzi": [
-    64.3,
-    57.0,
-    70.3
-   ],
-   "Granny Smith": [
-    50.9,
-    40.7,
-    68.1
-   ],
-   "Fuji": [
-    57.9,
-    57.3,
-    64.1
-   ],
-   "Gala": [
-    51.4,
-    41.8,
-    60.8
-   ],
-   "Morgenduft": [
-    38.0,
-    38.9,
-    51.5
-   ],
-   "Braeburn": [
-    41.3,
-    38.1,
-    51.4
-   ],
-   "Red Delicious": [
-    40.8,
-    38.2,
-    50.9
-   ],
-   "Golden Delicious": [
-    36.8,
-    48.4,
-    47.4
-   ]
   }
  },
  "exports": {
@@ -403,5 +367,254 @@
    107521,
    109824
   ]
+ },
+ "payouts": {
+  "unit": "Eurocent/kg, Tafelware",
+  "source": "Raiffeisenverband Südtirol, in: Agrar- und Forstbericht 2010, 2013, 2015, 2017, 2018, 2019; Apfelkonsortium, Tätigkeitsberichte 2020/21, 2023/24, 2024/25",
+  "note": "Golden Delicious bis 2014: Mittel aus 'Tal' und 'Hügel'. Ernte 2019, Rubens: im Bericht 2020/21 als zweite Zeile 'Braeburn' beschriftet (Vorjahreswert 34,9 = Rubens 2018).",
+  "goldenSplit": {
+   "2008": {
+    "Tal": 29.84,
+    "Hügel": 33.28
+   },
+   "2009": {
+    "Tal": 24.12,
+    "Hügel": 33.31
+   },
+   "2011": {
+    "Tal": 33.9,
+    "Hügel": 34.3
+   },
+   "2012": {
+    "Tal": 51.5,
+    "Hügel": 53.7
+   },
+   "2013": {
+    "Tal": 40.1,
+    "Hügel": 40.6
+   },
+   "2014": {
+    "Tal": 27.2,
+    "Hügel": 30.4
+   }
+  },
+  "values": {
+   "2008": {
+    "Cripps Pink": 62.4,
+    "Fuji": 45.63,
+    "Red Delicious": 43.57,
+    "Golden Delicious": 31.56,
+    "Kanzi": 42,
+    "Gala": 41.81,
+    "Granny Smith": 36.39,
+    "Jonagold": 28.48,
+    "Morgenduft": 28.08,
+    "Braeburn": 31.61,
+    "Rubens": 33.55
+   },
+   "2009": {
+    "Cripps Pink": 52.9,
+    "Fuji": 43.94,
+    "Red Delicious": 34.66,
+    "Golden Delicious": 28.72,
+    "Kanzi": 32.9,
+    "Gala": 32.04,
+    "Granny Smith": 30.74,
+    "Jonagold": 28.07,
+    "Morgenduft": 27.5,
+    "Braeburn": 23.78,
+    "Rubens": 22.61
+   },
+   "2011": {
+    "Cripps Pink": 71.6,
+    "Fuji": 47.6,
+    "Red Delicious": 44.9,
+    "Golden Delicious": 34.1,
+    "Kanzi": 52.8,
+    "Gala": 42.0,
+    "Granny Smith": 36.3,
+    "Jonagold": 32.8,
+    "Morgenduft": 35.6,
+    "Braeburn": 31.9,
+    "Rubens": 35.4
+   },
+   "2012": {
+    "Cripps Pink": 78.4,
+    "Fuji": 64.7,
+    "Red Delicious": 58.8,
+    "Golden Delicious": 52.6,
+    "Kanzi": 57.5,
+    "Gala": 56.4,
+    "Granny Smith": 56.3,
+    "Jonagold": 48.1,
+    "Morgenduft": 46.5,
+    "Braeburn": 48.0,
+    "Rubens": 49.4
+   },
+   "2013": {
+    "Cripps Pink": 73.6,
+    "Fuji": 47.4,
+    "Red Delicious": 46.2,
+    "Golden Delicious": 40.35,
+    "Kanzi": 64.5,
+    "Gala": 58.8,
+    "Granny Smith": 38.0,
+    "Jonagold": 29.6,
+    "Morgenduft": 34.7,
+    "Braeburn": 36.4,
+    "Rubens": 55.3
+   },
+   "2014": {
+    "Cripps Pink": 69.0,
+    "Fuji": 38.6,
+    "Red Delicious": 35.9,
+    "Golden Delicious": 28.8,
+    "Kanzi": 46.2,
+    "Gala": 41.2,
+    "Granny Smith": 26.7,
+    "Jonagold": 33.3,
+    "Morgenduft": 28.8,
+    "Braeburn": 32.1,
+    "Rubens": 33.6
+   },
+   "2015": {
+    "Cripps Pink": 86.9,
+    "Fuji": 43.8,
+    "Red Delicious": 40.5,
+    "Golden Delicious": 32.5,
+    "Kanzi": 56.4,
+    "Gala": 46.5,
+    "Granny Smith": 31.8,
+    "Jonagold": 38.4,
+    "Morgenduft": 31.3,
+    "Braeburn": 34.5,
+    "Rubens": 52.9
+   },
+   "2016": {
+    "Cripps Pink": 79.7,
+    "Fuji": 53.9,
+    "Red Delicious": 40.0,
+    "Golden Delicious": 33.2,
+    "Kanzi": 54.3,
+    "Gala": 53.9,
+    "Granny Smith": 40.7,
+    "Jonagold": 42.1,
+    "Morgenduft": 34.6,
+    "Braeburn": 38.9,
+    "Rubens": 40.4
+   },
+   "2017": {
+    "Cripps Pink": 101.1,
+    "Fuji": 79.6,
+    "Red Delicious": 62.1,
+    "Golden Delicious": 73.4,
+    "Kanzi": 61.4,
+    "Gala": 68.1,
+    "Granny Smith": 56.6,
+    "Jonagold": 78.7,
+    "Morgenduft": 62.6,
+    "Braeburn": 75.6,
+    "Rubens": 47.7
+   },
+   "2018": {
+    "Cripps Pink": 73.5,
+    "Fuji": 46.0,
+    "Red Delicious": 33.5,
+    "Golden Delicious": 33.5,
+    "Kanzi": 48.8,
+    "Gala": 45.9,
+    "Granny Smith": 35.6,
+    "Jonagold": 25.4,
+    "Morgenduft": 31.2,
+    "Braeburn": 23.1,
+    "Rubens": 34.9
+   },
+   "2019": {
+    "Cripps Pink": 79.6,
+    "Fuji": 58.9,
+    "Red Delicious": 45.1,
+    "Golden Delicious": 45.7,
+    "Kanzi": 54.7,
+    "Gala": 45.6,
+    "Granny Smith": 48.7,
+    "Jonagold": 55.1,
+    "Morgenduft": 44.0,
+    "Braeburn": 46.0,
+    "Rubens": 29.4
+   },
+   "2022": {
+    "Cripps Pink": 98.9,
+    "Fuji": 57.9,
+    "Red Delicious": 40.8,
+    "Golden Delicious": 36.8,
+    "Kanzi": 64.3,
+    "Gala": 51.4,
+    "Granny Smith": 50.9,
+    "Jonagold": 29.6,
+    "Morgenduft": 38.0,
+    "Braeburn": 41.3,
+    "Rubens": 26.6,
+    "envy": 68.1
+   },
+   "2023": {
+    "Cripps Pink": 80.8,
+    "Fuji": 57.3,
+    "Red Delicious": 38.2,
+    "Golden Delicious": 48.4,
+    "Kanzi": 57.0,
+    "Gala": 41.8,
+    "Granny Smith": 40.7,
+    "Jonagold": 38.5,
+    "Morgenduft": 38.9,
+    "Braeburn": 38.1,
+    "Rubens": 24.2,
+    "envy": 66.6
+   },
+   "2024": {
+    "Cripps Pink": 82.0,
+    "Fuji": 64.1,
+    "Red Delicious": 50.9,
+    "Golden Delicious": 47.4,
+    "Kanzi": 70.3,
+    "Gala": 60.8,
+    "Granny Smith": 68.1,
+    "Morgenduft": 51.5,
+    "Braeburn": 51.4,
+    "envy": 73.5
+   }
+  }
+ },
+ "growers": {
+  "source": "Südtiroler Apfelkonsortium, Tätigkeitsberichte 2017/18, 2020/21, 2023/24, 2024/25 (Betriebe im Kontrollsystem 'Südtiroler Apfel' g.g.A.)",
+  "years": [
+   2017,
+   2020,
+   2023,
+   2024
+  ],
+  "farms": [
+   6743,
+   6176,
+   5813,
+   5688
+  ],
+  "hectares": [
+   15691,
+   14026,
+   12449,
+   12014
+  ]
+ },
+ "cooperatives": {
+  "source": "Agrar- und Forstbericht 2016, 2018, 2019",
+  "marketShare": {
+   "2015/16": 92,
+   "2017/18": 93,
+   "2018/19": 94
+  }
+ },
+ "industryShare": {
+  "source": "Apfelkonsortium, Tätigkeitsbericht 2024/25",
+  "2024": 11.5
  }
 }

@@ -70,10 +70,49 @@ const goldenLast = share(lastV, ['Golden Delicious']);
 const clubFirst = club.reduce((sum, k) => sum + (varieties[firstV][k] ?? 0), 0);
 const clubLast = club.reduce((sum, k) => sum + (varieties[lastV][k] ?? 0), 0);
 
-const prices = reports.prices.values as Record<string, number[]>;
-const priceIndex = reports.prices.years.length - 1;
-const priceYear = reports.prices.years[priceIndex];
-const priceRows = Object.entries(prices).map(([k, v]) => ({ key: k, label: k === 'Cripps Pink' ? 'Pink Lady' : k, value: v[priceIndex] })).sort((a, b) => b.value - a.value);
+/* ---------- Payout prices (Raiffeisenverband) and revenue per hectare ---------- */
+const payouts = reports.payouts.values as Record<string, Record<string, number>>;
+const pYears = Object.keys(payouts).map(Number);
+const priceYear = pYears.at(-1)!;
+const priceRows = Object.entries(payouts[priceYear]).map(([k, v]) => ({ key: k, label: k === 'Cripps Pink' ? 'Pink Lady' : k, value: v })).sort((a, b) => b.value - a.value);
+// Average payout weighted by each variety's area in the nearest year with a variety table.
+const nearestVarietyYear = (year: number) => vYears.reduce((a, b) => (Math.abs(b - year) < Math.abs(a - year) ? b : a));
+const weightedPrice = (year: number) => {
+  const areas = varieties[nearestVarietyYear(year)];
+  let sum = 0;
+  let weight = 0;
+  for (const [k, price] of Object.entries(payouts[year])) {
+    if (!areas[k]) continue;
+    sum += areas[k] * price;
+    weight += areas[k];
+  }
+  return sum / weight;
+};
+const industryShare = reports.industryShare['2024'] / 100;
+// Gross revenue per hectare = average payout × table-apple yield per hectare (ISTAT harvest and area).
+const revenue = pYears.map((year) => {
+  const i = years.indexOf(year);
+  const harvest = province.harvest[i];
+  const area = province.area[i];
+  const price = weightedPrice(year);
+  return { year, price, value: harvest == null || area == null ? null : (price / 100) * ((harvest * (1 - industryShare)) / area) * 1000 };
+});
+const revenueKnown = revenue.filter((r) => r.value != null) as { year: number; price: number; value: number }[];
+const revenueLatest = revenueKnown.at(-1)!;
+const revenueMin = revenueKnown.reduce((a, b) => (b.value < a.value ? b : a));
+const revenueMax = revenueKnown.reduce((a, b) => (b.value > a.value ? b : a));
+const euro = (value: number) => `${number.format(Math.round(value / 100) * 100)} €`;
+const goldenSeries = pYears.map((year) => ({ year, value: payouts[year]['Golden Delicious'] })).filter((p) => p.value != null);
+const goldenLow = goldenSeries.reduce((a, b) => (b.value < a.value ? b : a));
+const goldenHigh = goldenSeries.reduce((a, b) => (b.value > a.value ? b : a));
+
+/* ---------- Growers and cooperatives ---------- */
+const growers = reports.growers;
+const farmsFirst = growers.farms[0];
+const farmsLast = growers.farms.at(-1)!;
+const farmSize = growers.hectares.at(-1)! / farmsLast;
+const coopShares = Object.entries(reports.cooperatives.marketShare);
+const coopShare = coopShares.at(-1)![1];
 const cheapest = priceRows.at(-1)!;
 const dearest = priceRows[0];
 const priceFormat = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -110,6 +149,33 @@ const yearLabels = years.filter((y) => y % 4 === 2);
 const vx = (year: number) => L + ((year - firstV) / (lastV - firstV)) * (R - 150 - L);
 const vMax = 40;
 const vy = (v: number) => B - (v / vMax) * (B - T);
+const priceMax = 110;
+const px = (year: number) => L + 30 + ((year - pYears[0]) / (priceYear - pYears[0])) * (R - 150 - L - 30);
+const py = (v: number) => B - (v / priceMax) * (B - T);
+// One path per run of consecutive years, so gaps in the data stay visible.
+const segments = (points: { year: number; value: number }[]) => {
+  let d = '';
+  let previous = -10;
+  for (const p of points) {
+    d += `${p.year === previous + 1 ? 'L' : 'M'}${px(p.year).toFixed(1)},${py(p.value).toFixed(1)}`;
+    previous = p.year;
+  }
+  return d;
+};
+const priceLines = [
+  { key: 'pink', label: 'Pink Lady', points: pYears.filter((y) => payouts[y]['Cripps Pink']).map((year) => ({ year, value: payouts[year]['Cripps Pink'] })) },
+  { key: 'avg', label: t('Ø alle', 'media', 'Ø duc'), points: pYears.map((year) => ({ year, value: weightedPrice(year) })) },
+  { key: 'golden', label: 'Golden', points: goldenSeries },
+].map((l) => ({ ...l, d: segments(l.points), last: l.points.at(-1)! }));
+const priceEnds = priceLines.map((l) => ({ key: l.key, y: py(l.last.value) })).sort((a, b) => a.y - b.y);
+for (let i = 1; i < priceEnds.length; i++) priceEnds[i].y = Math.max(priceEnds[i].y, priceEnds[i - 1].y + 22);
+const priceEndY = Object.fromEntries(priceEnds.map((e) => [e.key, e.y]));
+const revMax = 40000;
+const rband = (R - L) / revenue.length;
+const rx = (i: number) => L + i * rband + rband * 0.16;
+const rw = rband * 0.68;
+const ry = (v: number) => B - (v / revMax) * (B - T);
+
 const lines = series.map((s) => {
   const points = vYears.map((year) => ({ year, x: vx(year), y: vy(share(year, s.keys)), v: share(year, s.keys) }));
   return { ...s, points, d: points.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join('') };
@@ -166,6 +232,18 @@ const steps: Step[] = [
     text: t(`bekamen Bauern ${priceYear} für Golden Delicious, so wenig wie für keine andere große Sorte. Für Pink Lady gab es ${priceFormat.format(dearest.value)} Cent.`,
       `è quanto hanno ricevuto i contadini per la Golden Delicious nel ${priceYear}: meno che per qualsiasi altra varietà principale. Per la Pink Lady ${priceFormat.format(dearest.value)} centesimi.`,
       `à i paurs ciafé tl ${priceYear} por la Golden Delicious, manco che por vigni atra sort gran. Por la Pink Lady êl ${priceFormat.format(dearest.value)} cënts.`) },
+  { id: 'payout', layer: 'payout', kicker: t('Auszahlungspreise', 'Prezzi liquidati', 'Pretsc paiá'), big: `${priceFormat.format(goldenLow.value)} → ${priceFormat.format(goldenHigh.value)} ct`,
+    text: t(`So weit liegen die Preise für Golden Delicious auseinander: ${priceFormat.format(goldenLow.value)} Cent je Kilo für die Ernte ${goldenLow.year}, ${priceFormat.format(goldenHigh.value)} Cent für ${goldenHigh.year}. 2017 hatten Frost und Hagel auf über 35 % der Fläche Schäden angerichtet; die Ernte war klein, der Preis hoch.`,
+      `Ecco quanto variano i prezzi della Golden Delicious: ${priceFormat.format(goldenLow.value)} centesimi al chilo per il raccolto ${goldenLow.year}, ${priceFormat.format(goldenHigh.value)} per il ${goldenHigh.year}. Nel 2017 gelate e grandine avevano colpito oltre il 35% della superficie: raccolto scarso, prezzo alto.`,
+      `Tan dalunc é i pretsc dla Golden Delicious: ${priceFormat.format(goldenLow.value)} cënts al chilo por la racoiüda ${goldenLow.year}, ${priceFormat.format(goldenHigh.value)} por le ${goldenHigh.year}. Tl 2017 â dlacia y tempesta fat dans sön deplü che le 35 % dla superfice: racoiüda pitla, prisc alt.`) },
+  { id: 'revenue', layer: 'revenue', kicker: t('Erlös pro Hektar, geschätzt', 'Ricavo per ettaro, stima', 'Davagn por ettar, stima'), big: `≈ ${euro(revenueLatest.value)}`,
+    text: t(`brachte ein Hektar Apfelwiese ${revenueLatest.year} rechnerisch ein, brutto, bevor Arbeit, Pflanzenschutz, Wasser und Maschinen bezahlt sind. Seit ${revenueKnown[0].year} schwankt der Wert zwischen ${euro(revenueMin.value)} (${revenueMin.year}) und ${euro(revenueMax.value)} (${revenueMax.year}).`,
+      `ha reso per calcolo un ettaro di meleto nel ${revenueLatest.year}, al lordo di lavoro, fitofarmaci, acqua e macchine. Dal ${revenueKnown[0].year} il valore oscilla tra ${euro(revenueMin.value)} (${revenueMin.year}) e ${euro(revenueMax.value)} (${revenueMax.year}).`,
+      `à dat n ettar de pomereda tl ${revenueLatest.year} aldò dl cunt, al brut, dant che paié laur, pitli fitosanitars, ega y machines. Dal ${revenueKnown[0].year} incà va le valur danter ${euro(revenueMin.value)} (${revenueMin.year}) y ${euro(revenueMax.value)} (${revenueMax.year}).`) },
+  { id: 'growers', layer: 'growers', kicker: t('Bauern und Genossenschaften', 'Contadini e cooperative', 'Paurs y cooperatives'), big: `${number.format(farmsLast)} ${t('Betriebe', 'aziende', 'aziendes')}`,
+    text: t(`sind ${growers.years.at(-1)} für den Südtiroler Apfel g.g.A. gemeldet, ${whole.format((1 - farmsLast / farmsFirst) * 100)} % weniger als ${growers.years[0]}. Im Schnitt bewirtschaftet jeder ${decimal.format(farmSize)} ha. Fast alle Äpfel laufen über Genossenschaften: ${coopShare} %.`,
+      `sono iscritte nel ${growers.years.at(-1)} al sistema della Mela Alto Adige IGP, il ${whole.format((1 - farmsLast / farmsFirst) * 100)}% in meno rispetto al ${growers.years[0]}. In media ognuna coltiva ${decimal.format(farmSize)} ettari. Quasi tutte le mele passano dalle cooperative: il ${coopShare}%.`,
+      `é tl ${growers.years.at(-1)} scrites ite por le Pom de Südtirol IGP, le ${whole.format((1 - farmsLast / farmsFirst) * 100)} % manco co tl ${growers.years[0]}. En media cultivëia vigni azienda ${decimal.format(farmSize)} ettars. Scemia döt le pom va tres les cooperatives: le ${coopShare} %.`) },
   { id: 'exports', layer: 'exports', kicker: t('Über die EU hinaus', 'Oltre l’UE', 'Dedora dl’UE'), big: `${number.format(exportTotal)} t`,
     text: t(`Äpfel gingen ${exportYear} in Länder außerhalb der EU. Größter Abnehmer ist ${exportRows[0].label}.`,
       `di mele sono andate nel ${exportYear} in Paesi fuori dall’UE. Il primo acquirente è l’${exportRows[0].label}.`,
@@ -265,7 +343,7 @@ const list = Object.keys(places).map((id) => [id, name(id)] as const).sort((a, b
         ))}
         <line class="baseline" x1={L} x2={R - 150} y1={B} y2={B} />
         {[firstV, 2014, 2019, lastV].map((year) => <text class="xlabel" x={vx(year)} y={B + 22} text-anchor={year === lastV ? 'end' : undefined}>{year}</text>)}
-        <text class="note-gap" x={(vx(2019) + vx(2022)) / 2} y={vy(36)} text-anchor="middle">{t('keine Daten', 'nessun dato', 'degügn dac')}</text>
+        <text class="note-gap" x={(vx(2020) + vx(2022)) / 2} y={vy(36)} text-anchor="middle">{t('keine Daten', 'nessun dato', 'degügn dac')}</text>
         {lines.map((l) => (
           <g class={`series ${l.key}`}>
             <path d={l.d} pathLength="1" />
@@ -286,6 +364,66 @@ const list = Object.keys(places).map((id) => [id, name(id)] as const).sort((a, b
             <span class="hbar-value">{priceFormat.format(row.value)}</span>
           </div>
         ))}
+      </div>
+    </div>
+
+    <div class="layer layer-payout" aria-hidden="true">
+      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg prices-chart">
+        {[25, 50, 75, 100].map((v) => <g class="grid"><line x1={L + 30} x2={R - 150} y1={py(v)} y2={py(v)} /></g>)}
+        <line class="baseline" x1={L + 30} x2={R - 150} y1={B} y2={B} />
+        {[pYears[0], 2012, 2016, 2019, priceYear].map((year) => <text class="xlabel" x={px(year)} y={B + 22} text-anchor={year === priceYear ? 'end' : undefined}>{year}</text>)}
+        <text class="note-gap" x={(px(2019) + px(2022)) / 2} y={py(100)} text-anchor="middle">{t('keine Daten', 'nessun dato', 'degügn dac')}</text>
+        {priceLines.map((l) => (
+          <g class={`pline ${l.key}`}>
+            <path d={l.d} pathLength="1" />
+            {l.points.map((p) => <circle cx={px(p.year)} cy={py(p.value)} r="3" />)}
+            <text x={R - 142} y={priceEndY[l.key] + 4}>{l.label} <tspan>{priceFormat.format(l.last.value)}</tspan></text>
+          </g>
+        ))}
+        {[25, 50, 75, 100].map((v) => <text class="glabel" x={L + 30} y={py(v) - 6}>{v} ct</text>)}
+        <g class="anno" data-on="payout">
+          <text x={px(goldenHigh.year)} y={py(goldenHigh.value) - 12} text-anchor="middle">{priceFormat.format(goldenHigh.value)} ct</text>
+          <text x={px(goldenLow.year) + 6} y={py(goldenLow.value) - 12} text-anchor="start">{priceFormat.format(goldenLow.value)} ct</text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="layer layer-revenue" aria-hidden="true">
+      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg">
+        {[10000, 20000, 30000, 40000].map((v) => <g class="grid"><line x1={L} x2={R} y1={ry(v)} y2={ry(v)} /></g>)}
+        <line class="baseline" x1={L} x2={R} y1={B} y2={B} />
+        {revenue.map((r, i) => r.value == null
+          ? <text class="gap-label" x={rx(i) + rw / 2} y={B - 6}>–</text>
+          : <rect class={`vbar ${r.year === revenueLatest.year ? 'max' : ''}`} style={`--i:${i}`} x={rx(i)} width={rw} y={ry(r.value)} height={B - ry(r.value)} rx="3" />)}
+        {revenue.map((r, i) => <text class="xlabel" x={rx(i) + rw / 2} y={B + 22}>’{String(r.year).slice(2)}</text>)}
+        {[10000, 20000, 30000, 40000].map((v) => <text class="glabel" x={L} y={ry(v) - 6}>{number.format(v)} €</text>)}
+        <g class="anno" data-on="revenue">
+          {[revenueMin, revenueMax, revenueLatest].filter((r, i, all) => all.indexOf(r) === i).map((r) => (
+            <text x={rx(revenue.findIndex((x) => x.year === r.year)) + rw / 2} y={ry(r.value) - 10} text-anchor="middle">{number.format(Math.round(r.value / 1000))}k</text>
+          ))}
+        </g>
+      </svg>
+    </div>
+
+    <div class="layer layer-growers" aria-hidden="true">
+      <div class="growers">
+        <div class="farm-bars">
+          <p class="layer-title">{t('Betriebe im g.g.A.-System', 'Aziende nel sistema IGP', 'Aziendes tl sistem IGP')}</p>
+          <div class="farm-cols">
+            {growers.years.map((year, i) => (
+              <div class="farm-col" style={`--h:${growers.farms[i] / farmsFirst};--i:${i}`}>
+                <strong>{number.format(growers.farms[i])}</strong>
+                <span class="farm-bar"></span>
+                <p>{year}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div class="coop">
+          <p class="layer-title">{t('Vermarktung der Äpfel', 'Commercializzazione delle mele', 'Vënta dl pom')}</p>
+          <div class="coop-waffle">{Array.from({ length: 100 }, (_, i) => <i class={i < coopShare ? 'in-coop' : ''} style={`--i:${i}`}></i>)}</div>
+          <p class="coop-key"><i class="in-coop"></i>{t('Genossenschaften', 'Cooperative', 'Cooperatives')} {coopShare}&nbsp;% <i></i>{t('andere', 'altri', 'atri')}</p>
+        </div>
       </div>
     </div>
 
@@ -323,10 +461,11 @@ const list = Object.keys(places).map((id) => [id, name(id)] as const).sort((a, b
             </select>
             <button id="reset" class="ghost" type="button" hidden aria-label={t('Auswahl zurücksetzen', 'Annulla selezione', 'Anulé la scelta')}>×</button>
           </div>
-          <div class="segmented three" role="radiogroup" aria-label={t('Darstellung', 'Visualizzazione', 'Rapresentaziun')}>
+          <div class="segmented four" role="radiogroup" aria-label={t('Darstellung', 'Visualizzazione', 'Rapresentaziun')}>
             <label><input type="radio" name="measure" value="share" checked /><span>{t('Anteil Obst', 'Quota frutta', 'Pert früt')}</span></label>
             <label><input type="radio" name="measure" value="fruit" /><span>{t('Obst ha', 'Frutta ha', 'Früt ha')}</span></label>
             <label><input type="radio" name="measure" value="vineyard" /><span>{t('Wein ha', 'Vite ha', 'Vigna ha')}</span></label>
+            <label><input type="radio" name="measure" value="farms" /><span>{t('Betriebe', 'Aziende', 'Aziendes')}</span></label>
           </div>
         </div>
         <div class="explore-map" id="explore-map-slot"></div>
@@ -350,9 +489,9 @@ const list = Object.keys(places).map((id) => [id, name(id)] as const).sort((a, b
         <details class="sources">
           <summary>{t('Quellen und Methode', 'Fonti e metodo', 'Fontanes y metoda')}</summary>
           <p>{t(
-            `Fläche und Ernte: ISTAT, Anbau und Produktion nach Provinzen (Äpfel), ${years[0]}–${years.at(-1)}; die Werte für ${provisional.join(', ')} sind vorläufig. Für ${apples.carriedOver.join(', ')} wiederholt ISTAT die Vorjahreswerte unverändert, deshalb wird das Jahr als Lücke gezeigt; für 2015 fehlen Werte. Gemeinden: ISTAT, Landwirtschaftszählung 2020; „Obst“ umfasst alle Obstanlagen, in Südtirol fast ausschließlich Äpfel. Sorten: Agrar- und Forstbericht der Provinz Bozen (2009–2019) und Tätigkeitsberichte des Südtiroler Apfelkonsortiums (2022–2024); für 2011, 2012, 2020 und 2021 lagen keine Tabellen vor. Clubsorten: Kanzi, envy und yello. Preise: Raiffeisenverband Südtirol. Exporte: Agrar- und Forstbericht 2024.`,
-            `Superficie e raccolto: ISTAT, coltivazioni per provincia (mele), ${years[0]}–${years.at(-1)}; i valori del ${provisional.join(', ')} sono provvisori. Per il ${apples.carriedOver.join(', ')} ISTAT ripete i valori dell’anno precedente, perciò l’anno è mostrato come lacuna; per il 2015 mancano i dati. Comuni: ISTAT, Censimento dell’agricoltura 2020; la «frutta» comprende tutti i frutteti, in Alto Adige quasi esclusivamente meli. Varietà: Relazione agraria e forestale della Provincia di Bolzano (2009–2019) e relazioni del Consorzio Mela Alto Adige (2022–2024); per 2011, 2012, 2020 e 2021 non erano disponibili tabelle. Varietà club: Kanzi, envy e yello. Prezzi: Federazione Raiffeisen. Export: Relazione agraria e forestale 2024.`,
-            `Superfice y racoiüda: ISTAT, cultivaziuns por provinzia (pom), ${years[0]}–${years.at(-1)}; i valurs dl ${provisional.join(', ')} é provisori. Por le ${apples.carriedOver.join(', ')} ripet l’ISTAT i valurs dl ann dant, porchël vëgnel mostré sciöche lacuna; por le 2015 mancia i dac. Comuns: ISTAT, conta dl’agricoltura 2020; «früt» tol ite dötes les pomeredes, te Südtirol scemia ma pom. Sorts: Relaziun agrara y forestala dla Provinzia de Balsan (2009–2019) y relaziuns dl Consorz dl Pom de Südtirol (2022–2024); por le 2011, 2012, 2020 y 2021 n’êl degönes tabeles. Sorts club: Kanzi, envy y yello. Pretsc: Lia Raiffeisen. Esportaziun: Relaziun agrara y forestala 2024.`,
+            `Fläche und Ernte: ISTAT, Anbau und Produktion nach Provinzen (Äpfel), ${years[0]}–${years.at(-1)}; die Werte für ${provisional.join(', ')} sind vorläufig. Für ${apples.carriedOver.join(', ')} wiederholt ISTAT die Vorjahreswerte unverändert, deshalb wird das Jahr als Lücke gezeigt; für 2015 fehlen Werte. Gemeinden: ISTAT, Landwirtschaftszählung 2020; „Obst“ umfasst alle Obstanlagen, in Südtirol fast ausschließlich Äpfel. Sorten: Agrar- und Forstbericht der Provinz Bozen (2009–2019) und Tätigkeitsberichte des Südtiroler Apfelkonsortiums (2022–2024); für 2011, 2012, 2020 und 2021 lagen keine Tabellen vor. Clubsorten: Kanzi, envy und yello. Auszahlungspreise: Raiffeisenverband Südtirol (Ernten 2008–2019 und 2022–2024; Golden Delicious bis 2014 als Mittel aus Tal- und Hügellagen). Erlös pro Hektar, nominal und geschätzt: nach Sortenfläche gewichteter Auszahlungspreis × Tafelobst-Ertrag je Hektar (ISTAT-Ernte abzüglich 11,5 % Industrieobst, geteilt durch die Fläche). Betriebe: im Kontrollsystem „Südtiroler Apfel“ g.g.A. gemeldet. Anteil der Genossenschaften an der Vermarktung: Agrar- und Forstbericht 2019. Exporte: Agrar- und Forstbericht 2024.`,
+            `Superficie e raccolto: ISTAT, coltivazioni per provincia (mele), ${years[0]}–${years.at(-1)}; i valori del ${provisional.join(', ')} sono provvisori. Per il ${apples.carriedOver.join(', ')} ISTAT ripete i valori dell’anno precedente, perciò l’anno è mostrato come lacuna; per il 2015 mancano i dati. Comuni: ISTAT, Censimento dell’agricoltura 2020; la «frutta» comprende tutti i frutteti, in Alto Adige quasi esclusivamente meli. Varietà: Relazione agraria e forestale della Provincia di Bolzano (2009–2019) e relazioni del Consorzio Mela Alto Adige (2022–2024); per 2011, 2012, 2020 e 2021 non erano disponibili tabelle. Varietà club: Kanzi, envy e yello. Prezzi liquidati: Federazione Raiffeisen (raccolti 2008–2019 e 2022–2024; Golden Delicious fino al 2014 media di fondovalle e collina). Ricavo per ettaro, nominale e stimato: prezzo liquidato medio ponderato per superficie delle varietà × resa di mele da tavola per ettaro (raccolto ISTAT meno l’11,5% di mele da industria, diviso per la superficie). Aziende: iscritte al sistema di controllo Mela Alto Adige IGP. Quota delle cooperative nella commercializzazione: Relazione agraria e forestale 2019. Export: Relazione agraria e forestale 2024.`,
+            `Superfice y racoiüda: ISTAT, cultivaziuns por provinzia (pom), ${years[0]}–${years.at(-1)}; i valurs dl ${provisional.join(', ')} é provisori. Por le ${apples.carriedOver.join(', ')} ripet l’ISTAT i valurs dl ann dant, porchël vëgnel mostré sciöche lacuna; por le 2015 mancia i dac. Comuns: ISTAT, conta dl’agricoltura 2020; «früt» tol ite dötes les pomeredes, te Südtirol scemia ma pom. Sorts: Relaziun agrara y forestala dla Provinzia de Balsan (2009–2019) y relaziuns dl Consorz dl Pom de Südtirol (2022–2024); por le 2011, 2012, 2020 y 2021 n’êl degönes tabeles. Sorts club: Kanzi, envy y yello. Pretsc paiá: Lia Raiffeisen (racoiüdes 2008–2019 y 2022–2024; Golden Delicious enfin al 2014 media de fonz dla val y côstes). Davagn por ettar, nominal y stimé: prisc paié en media, pesé cun la superfice dles sorts × rendimënt de pom da mësa por ettar (racoiüda ISTAT zënza l’11,5 % de pom da industria, spartida tres la superfice). Aziendes: scrites tl sistem de control Pom de Südtirol IGP. Pert dles cooperatives tla vënta: Relaziun agrara y forestala 2019. Esportaziun: Relaziun agrara y forestala 2024.`,
           )}</p>
           <ul>
             <li><a href="https://esploradati.istat.it/databrowser/">ISTAT · {t('Agrarstatistik und Landwirtschaftszählung 2020', 'Statistiche agricole e Censimento 2020', 'Statistiches agrares y conta 2020')}</a></li>
