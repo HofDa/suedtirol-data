@@ -172,13 +172,17 @@ body[data-view='explore'] #municipal-map path:hover { stroke: var(--ink); stroke
 /* Race */
 .layer-race { justify-content: flex-start; padding-top: 8px; }
 .race-year { font: 600 clamp(2.4rem, 9vw, 4rem)/1 var(--font-display); color: var(--accent); letter-spacing: -.03em; margin-bottom: 12px; }
-.race { --row: clamp(22px, calc((100cqh - 4.6rem) / 10), 44px); position: relative; list-style: none; margin: 0; padding: 0; height: calc(var(--row) * 10); }
-.race li { position: absolute; inset: 0 0 auto; height: calc(var(--row) - 5px); display: grid; grid-template-columns: 1.4rem minmax(6.2rem, 11rem) 1fr; align-items: center; gap: 8px; font-size: .8125rem; transform: translateY(calc(var(--slot) * var(--row))); transition: transform .3s ease-out, opacity .3s; }
-.race li[hidden] { display: grid !important; opacity: 0; }
+.race { --row: clamp(22px, calc((100cqh - 4.6rem) / 10), 44px); list-style: none; margin: 0; padding: 0; display: grid; grid-auto-rows: var(--row); }
+.race li { display: grid; grid-template-columns: 1.4rem minmax(6.2rem, 11rem) 1rem 1fr; align-items: center; gap: 6px; padding: 2px 0; font-size: .8125rem; border-radius: 6px; }
+.race li.swap { animation: swap .6s ease; }
+@keyframes swap { from { background: var(--accent-soft); } }
+.race-move { font-size: .625rem; text-align: center; }
+.race-move.up { color: var(--accent); }
+.race-move.down { color: var(--warm); }
 .race-rank { font-weight: 650; color: var(--ink-2); text-align: right; }
 .race-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .race-bar { height: 100%; display: flex; align-items: center; min-width: 0; }
-.race-bar i { height: 72%; width: calc(var(--w) * (100% - 3.6rem)); min-width: 3px; background: var(--s3); border-radius: 0 4px 4px 0; transition: width .3s ease-out, background .3s; }
+.race-bar i { height: 72%; width: calc(var(--w) * (100% - 3.6rem)); min-width: 3px; background: var(--s3); border-radius: 0 4px 4px 0; transition: width .4s ease-out, background .3s; }
 .race li.first .race-bar i { background: var(--accent); }
 .race-bar span { margin-left: 6px; font-size: .75rem; color: var(--ink-2); white-space: nowrap; }
 
@@ -285,7 +289,7 @@ html:not(.js) .step { grid-area: auto; opacity: 1; transform: none; }
   .captions { align-content: center; padding: 0; gap: 28px; }
   .big { font-size: clamp(3rem, 5vw, 4.8rem); }
   .text { font-size: 1.1875rem; }
-  .race li { font-size: .9375rem; grid-template-columns: 1.6rem 12rem 1fr; }
+  .race li { font-size: .9375rem; grid-template-columns: 1.6rem 12rem 1.2rem 1fr; }
   .bars { --name: 11rem; --val: 4rem; }
   .bar-row { font-size: .9375rem; }
   .bar-track { height: 22px; }
@@ -296,9 +300,9 @@ html:not(.js) .step { grid-area: auto; opacity: 1; transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .layer, .step, .anno, .bars.in .bar, .race li, .race-bar i, #municipal-map path, .progress i::after { transition: none !important; }
+  .layer, .step, .anno, .bars.in .bar, .race-bar i, #municipal-map path, .progress i::after { transition: none !important; }
   .bar { transform: none; }
-  .map-labels span { animation: none; }
+  .map-labels span, .race li.swap { animation: none; }
 }
 
 /* ---------- Shared chart pieces (apple story) ---------- */

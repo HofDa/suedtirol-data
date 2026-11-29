@@ -166,38 +166,48 @@ for (const path of mapPaths) {
 /* =================== Ranking race =================== */
 
 const race = $<HTMLOListElement>('#race-list');
-const raceRows = new Map<string, HTMLLIElement>();
-for (const id of ids) {
+// Ten fixed slots: the places stay put, only who sits in them, the value and the bar change.
+const raceSlots = Array.from({ length: 10 }, (_, slot) => {
   const row = document.createElement('li');
-  row.innerHTML = '<span class="race-rank"></span><span class="race-name"></span><span class="race-bar"><i></i><span></span></span>';
-  row.querySelector('.race-name')!.textContent = name(id);
-  row.hidden = true;
-  row.style.setProperty('--slot', '10');
-  raceRows.set(id, row);
+  row.innerHTML = '<span class="race-rank"></span><span class="race-name"></span><span class="race-move" aria-hidden="true"></span><span class="race-bar"><i></i><span></span></span>';
+  row.querySelector('.race-rank')!.textContent = String(slot + 1);
+  row.classList.toggle('first', slot === 0);
   race.append(row);
-}
+  return { row, id: '' };
+});
 
 function renderRace() {
   const index = indexOf(state.year);
   const ranking = rankings[index];
+  const previous = index > 0 ? rankings[index - 1] : [];
   const leaderValue = ranking.length ? places[ranking[0]].nights[index]! : 0;
-  const visible = new Map(ranking.slice(0, 10).map((id, slot) => [id, slot]));
-  for (const [id, row] of raceRows) {
-    const slot = visible.get(id);
-    const shown = slot !== undefined && leaderValue > 0;
-    if (!shown) {
-      // Leaving rows slide out below the list instead of vanishing in place.
-      if (!row.hidden) row.style.setProperty('--slot', '10.5');
-      row.hidden = true;
+  race.classList.toggle('empty', !leaderValue);
+  for (const [slot, entry] of raceSlots.entries()) {
+    const id = ranking[slot];
+    const { row } = entry;
+    if (!id || !leaderValue) {
+      row.style.setProperty('--w', '0');
+      row.querySelector('.race-name')!.textContent = '';
+      row.querySelector('.race-bar span')!.textContent = '';
+      row.querySelector('.race-move')!.textContent = '';
+      entry.id = '';
       continue;
     }
-    row.hidden = false;
     const value = places[id].nights[index]!;
-    row.style.setProperty('--slot', String(slot));
     row.style.setProperty('--w', String(value / leaderValue));
-    row.classList.toggle('first', slot === 0);
-    row.querySelector('.race-rank')!.textContent = String(slot + 1);
     row.querySelector('.race-bar span')!.textContent = compact.format(value);
+    if (entry.id !== id) {
+      row.querySelector('.race-name')!.textContent = name(id);
+      // A new name in a slot gets a short highlight, so changes are easy to follow.
+      row.classList.remove('swap');
+      void row.offsetWidth;
+      if (entry.id) row.classList.add('swap');
+      entry.id = id;
+    }
+    const before = previous.indexOf(id);
+    const move = row.querySelector('.race-move')!;
+    move.textContent = before < 0 || before === slot ? '' : before > slot ? '▲' : '▼';
+    move.className = `race-move${before > slot ? ' up' : before >= 0 && before < slot ? ' down' : ''}`;
   }
 }
 
@@ -301,7 +311,7 @@ function onStep(step: HTMLElement) {
     else setYear(Number(step.dataset.year ?? max));
     if (state.focus.size) renderMapLabels(state.focus.size === 1);
   }
-  if (layer === 'race') animateYears(min, 280);
+  if (layer === 'race') animateYears(min, 450);
   if (layer === 'bars') {
     bars.classList.remove('in');
     requestAnimationFrame(() => requestAnimationFrame(() => bars.classList.add('in')));
