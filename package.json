@@ -1,0 +1,26 @@
+{
+  "name": "suedtirol-data",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "import": "node scripts/import.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@observablehq/plot": "^0.6.19",
+    "astro": "^7.4.13",
+    "d3-geo": "^3.1.2"
+  },
+  "devDependencies": {
+    "mapshaper": "^0.8.14",
+    "xlsx": "^0.18.5"
+  }
+}

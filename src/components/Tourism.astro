@@ -1,0 +1,169 @@
+---
+import { geoMercator, geoPath } from 'd3-geo';
+import municipalGeometry from '../data/municipalities.json';
+import data from '../data/tourism.json';
+
+interface Props { lang: 'de' | 'it' }
+const { lang } = Astro.props;
+const de = lang === 'de';
+const title = de ? 'Südtirol in Zahlen' : 'Alto Adige in cifre';
+const province = de ? 'Südtirol insgesamt' : 'Totale Alto Adige';
+const number = new Intl.NumberFormat(de ? 'de-IT' : 'it-IT');
+const latest = data.years.at(-1)!;
+const list = Object.entries(data.places).sort((a, b) => a[1][lang].localeCompare(b[1][lang], lang));
+const boundaries = structuredClone(municipalGeometry);
+// d3-geo uses the opposite polygon winding from the WFS GeoJSON.
+for (const feature of boundaries.features) {
+  const geometry = feature.geometry;
+  const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
+  for (const polygon of polygons) for (const ring of polygon) ring.reverse();
+}
+const paths = geoPath(geoMercator().fitExtent([[20, 20], [720, 380]], boundaries));
+const places = data.places as Record<string, { de: string; it: string; nights: (number | null)[] }>;
+---
+<!doctype html>
+<html lang={lang}>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content={de ? 'Entdecke die Tourismusentwicklung in Südtirol seit 1950.' : 'Scopri come è cambiato il turismo in Alto Adige dal 1950.'} />
+  <title>{title}</title>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href={de ? '/' : '/it/'}>{title}<span>.</span></a>
+      <nav aria-label={de ? 'Sprache' : 'Lingua'}>
+        <a href="/" lang="de" aria-current={de ? 'page' : undefined}>DE</a>
+        <a href="/it/" lang="it" aria-current={!de ? 'page' : undefined}>IT</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="intro">
+      <div>
+        <p class="eyebrow">{de ? 'Tourismus · 1950–2025' : 'Turismo · 1950–2025'}</p>
+        <h1>{de ? 'Wie hat sich der Tourismus verändert?' : 'Com’è cambiato il turismo?'}</h1>
+        <p>{de ? 'Entdecke, wie sich die Übernachtungen in den Südtiroler Gemeinden seit 1950 entwickelt haben.' : 'Esplora l’andamento dei pernottamenti nei comuni dell’Alto Adige dal 1950.'}</p>
+      </div>
+      <aside class="intro-stat">
+        <strong>{number.format(data.provincial.at(-1)!)}</strong>
+        <span>{de ? 'Übernachtungen in Südtirol im Jahr' : 'pernottamenti in Alto Adige nel'} {latest}</span>
+      </aside>
+    </section>
+
+    <section class="explorer" aria-labelledby="map-heading">
+      <div class="map-panel">
+        <div class="map-title">
+          <h2 id="map-heading">{de ? 'Übernachtungen nach Gemeinde' : 'Pernottamenti per comune'}</h2>
+          <output id="year-value" for="year">{latest}</output>
+        </div>
+        <svg id="municipal-map" viewBox="0 0 740 400" role="img" aria-labelledby="map-heading">
+          {boundaries.features.map((feature) => {
+            const { id } = feature.properties;
+            return <path data-place={id} d={paths(feature)}><title>{places[id][lang]}</title></path>;
+          })}
+        </svg>
+        <div class="legend" id="legend" aria-label={de ? 'Farbskala' : 'Scala cromatica'}></div>
+        <div class="timeline">
+          <button id="play" type="button" aria-pressed="false">{de ? 'Abspielen' : 'Riproduci'}</button>
+          <div class="slider">
+            <label class="sr-only" for="year">{de ? 'Jahr' : 'Anno'}</label>
+            <input type="range" id="year" min={data.years[0]} max={latest} value={latest} />
+            <div><span>{data.years[0]}</span><span>{latest}</span></div>
+          </div>
+        </div>
+      </div>
+      <aside class="detail">
+        <label for="municipality">{de ? 'Gebiet auswählen' : 'Scegli un territorio'}</label>
+        <select id="municipality">
+          <option value="">{province}</option>
+          {list.map(([id, place]) => <option value={id}>{place[lang]}</option>)}
+        </select>
+        <div class="detail-summary" aria-live="polite">
+          <strong id="count">{number.format(data.provincial.at(-1)!)}</strong>
+          <p id="detail-period">{de ? 'Übernachtungen' : 'Pernottamenti'} · {latest}</p>
+        </div>
+        <h3>{de ? 'Verlauf seit 1950' : 'Andamento dal 1950'}</h3>
+        <div id="chart"></div>
+        <a id="download" download="turismo.csv">{de ? 'Zeitreihe als CSV herunterladen' : 'Scarica la serie storica in CSV'}</a>
+      </aside>
+    </section>
+    <noscript><p>{de ? 'Für Karte und Jahresregler ist JavaScript erforderlich.' : 'Per usare la mappa e il selettore dell’anno serve JavaScript.'}</p></noscript>
+    <footer>
+      <h2>{de ? 'Quellen und Methode' : 'Fonti e metodo'}</h2>
+      <p>{de ? 'Übernachtungen sind die von Gästen in Beherbergungsbetrieben verbrachten Nächte. Die Werte für 2025 sind laut ASTAT vorläufig.' : 'I pernottamenti sono le notti trascorse dagli ospiti nelle strutture ricettive. Secondo ASTAT i dati del 2025 sono provvisori.'}</p>
+      <p>{de ? 'Die Karte verwendet heutige Gemeindegrenzen. Historische Gebietsänderungen können Vergleiche beeinflussen. 1958 ist im gesamten Tabellenblatt ohne positive Werte und wird als Datenlücke dargestellt. Für Ulten fehlen 2016 und 2017 wegen widersprüchlicher Jahresangaben in der Quelle.' : 'La mappa usa i confini comunali attuali. Le variazioni territoriali possono influire sui confronti. Per il 1958 la tabella non riporta alcun valore positivo e l’anno è mostrato come dato mancante. Per Ultimo, il 2016 e il 2017 sono omessi per incongruenze negli anni indicati dalla fonte.'}</p>
+      <ul>
+        <li><a href="https://astat.provinz.bz.it/de/publikationen/zeitreihe-zum-tourismus-und-gemeindetabellen-1950-2025">ASTAT · {de ? 'Tourismuszeitreihe und Gemeindetabellen, Mai 2026' : 'Serie storica e tabelle comunali del turismo, maggio 2026'}</a></li>
+        <li><a href="https://natur-raum.provinz.bz.it/de/geodienste-nutzen">GeoBrowser · {de ? 'Gemeindegrenzen' : 'Confini comunali'}</a></li>
+      </ul>
+    </footer>
+  </main>
+</body>
+</html>
+
+<script>
+  import '../tourism';
+</script>
+
+<style is:global>
+  :root{font-family:system-ui,sans-serif;color:#192e29;background:#f6f8f5;--green:#125b46;--line:#d5e0d7}
+  *{box-sizing:border-box}
+  body{margin:0}
+  .wrap{width:min(1200px,calc(100% - 48px));margin-inline:auto}
+  .site-header{border-bottom:1px solid var(--line)}
+  .header-inner{min-height:70px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+  .brand{font:700 1.5rem Georgia,serif;color:inherit;text-decoration:none}
+  .brand span{color:var(--green)}
+  nav{display:flex;gap:8px}
+  nav a{font-weight:700;padding:8px 10px;border-radius:4px;text-decoration:none}
+  nav a[aria-current]{background:#dcebe1}
+  a{color:var(--green)}
+  .intro{display:grid;grid-template-columns:1.7fr 1fr;align-items:end;gap:48px;padding:64px 0 40px}
+  .eyebrow{font-size:.9rem;letter-spacing:.09em;text-transform:uppercase;font-weight:750;color:var(--green);margin:0 0 14px}
+  h1,h2,h3,p{margin-top:0}
+  h1{font:700 clamp(2.6rem,6vw,5.1rem)/.99 Georgia,serif;letter-spacing:-.055em;margin-bottom:20px}
+  p{line-height:1.6}
+  .intro p:last-child{max-width:52ch;margin-bottom:0}
+  .intro-stat{border-left:3px solid #91b99f;padding:4px 0 4px 20px;display:grid;gap:7px}
+  .intro-stat strong,.detail-summary strong{font:700 clamp(2rem,4vw,3.6rem)/1 Georgia,serif;color:var(--green)}
+  .explorer{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(245px,1fr);border:1px solid var(--line);background:white;border-radius:12px;overflow:hidden}
+  .map-panel,.detail{padding:24px}
+  .detail{background:#ecf3ed;border-left:1px solid var(--line);min-width:0}
+  .map-title{display:flex;gap:14px;align-items:baseline;justify-content:space-between}
+  h2{font-size:1.2rem;margin-bottom:12px}
+  h3{font-size:1rem;margin-bottom:12px}
+  #year-value{font:700 1.9rem Georgia,serif;color:var(--green)}
+  #municipal-map{display:block;width:100%;background:#f4f8f5;border-radius:6px}
+  #municipal-map path{fill:#c1ddca;stroke:white;stroke-width:.75;cursor:pointer}
+  #municipal-map path:hover,#municipal-map path.selected{stroke:#142d27;stroke-width:2}
+  .legend{display:flex;flex-wrap:wrap;gap:8px 14px;margin:15px 0;font-size:.875rem}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .legend i{width:14px;height:14px;border:1px solid #182c2733;border-radius:2px}
+  .timeline{display:flex;gap:16px;align-items:start}
+  button,select{font:inherit;border:1px solid #a6bcae;border-radius:5px}
+  button{background:#125b46;color:white;padding:8px 12px;cursor:pointer}
+  .slider{flex:1;min-width:0}
+  input[type=range]{width:100%;margin-inline:0;accent-color:var(--green)}
+  .slider div{display:flex;justify-content:space-between;font-size:.875rem}
+  .detail label{display:block;font-weight:650;margin-bottom:6px}
+  select{width:100%;padding:10px;background:white;color:inherit}
+  .detail-summary{margin-top:25px}
+  .detail-summary p{margin:7px 0 24px}
+  #chart{min-height:160px}
+  #chart svg{display:block;width:100%;height:auto}
+  #download{display:inline-block;margin-top:16px}
+  footer{max-width:72ch;padding:34px 0 48px}
+  footer ul{padding-left:20px}
+  footer li{margin-block:6px}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  :focus-visible{outline:3px solid #ad4e23;outline-offset:3px}
+  @media(max-width:760px){
+    .wrap{width:calc(100% - 32px)}
+    .intro,.explorer{grid-template-columns:1fr}
+    .intro{gap:24px;padding:40px 0 28px}
+    .detail{border-left:0;border-top:1px solid var(--line)}
+    .map-panel,.detail{padding:16px}
+  }
+</style>
