@@ -5,6 +5,7 @@ import '@fontsource-variable/fraunces';
 import '@fontsource-variable/inter';
 import '../styles/global.css';
 import { pathOf, translator, type Lang, type Page } from '../i18n';
+import { nextStory } from '../stories';
 
 export type Step = {
   id: string;
@@ -28,6 +29,7 @@ const { lang, page, title, description, steps } = Astro.props;
 const t = translator(lang);
 const site = t('Südtirol in Zahlen', 'Alto Adige in cifre', 'Südtirol te cifres');
 const nbsp = (text: string) => text.replaceAll(' %', ' %');
+const next = nextStory(lang, page);
 ---
 <!doctype html>
 <html lang={lang}>
@@ -83,6 +85,13 @@ const nbsp = (text: string) => text.replaceAll(' %', ' %');
                 <div class="end-actions">
                   <button type="button" class="primary" data-goto-view="explore">{t('Selbst erkunden', 'Esplora', 'Descurí tö instës')} <span aria-hidden="true">→</span></button>
                   <button type="button" class="secondary" data-restart>{t('Nochmal ansehen', 'Rivedi', 'Ciaré indô')}</button>
+                  {next.page !== page && (
+                    <a class="next-story" href={pathOf(lang, next.page)}>
+                      <span>{t('Nächste Geschichte', 'Prossima storia', 'Storia do')}</span>
+                      <strong>{next.question}</strong>
+                      <span aria-hidden="true">→</span>
+                    </a>
+                  )}
                 </div>
               )}
             </article>
