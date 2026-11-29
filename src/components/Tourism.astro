@@ -1,16 +1,98 @@
 ---
+import '@fontsource-variable/fraunces';
+import '@fontsource-variable/inter';
+import '../styles/global.css';
 import { geoMercator, geoPath } from 'd3-geo';
 import municipalGeometry from '../data/municipalities.json';
 import data from '../data/tourism.json';
+import { localeOf, nameOf, pathOf, translator, type Lang } from '../i18n';
 
-interface Props { lang: 'de' | 'it' }
+interface Props { lang: Lang }
 const { lang } = Astro.props;
-const de = lang === 'de';
-const title = de ? 'Südtirol in Zahlen' : 'Alto Adige in cifre';
-const province = de ? 'Südtirol insgesamt' : 'Totale Alto Adige';
-const number = new Intl.NumberFormat(de ? 'de-IT' : 'it-IT');
-const latest = data.years.at(-1)!;
-const list = Object.entries(data.places).sort((a, b) => a[1][lang].localeCompare(b[1][lang], lang));
+const t = translator(lang);
+const name = (id: string) => nameOf(places[id], id, lang);
+const title = t('Südtirol in Zahlen', 'Alto Adige in cifre', 'Südtirol te cifres');
+const locale = localeOf(lang);
+const number = new Intl.NumberFormat(locale);
+const whole = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
+const decimal = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+const mio = (value: number) => `${decimal.format(value / 1e6)} ${t('Mio.', 'mln', 'mio.')}`;
+
+const places = data.places as Record<string, { de: string; it: string; nights: (number | null)[] }>;
+const years = data.years;
+const first = years[0];
+const latest = years.at(-1)!;
+const last = years.length - 1;
+const at = (year: number) => data.provincial[years.indexOf(year)]!;
+const list = Object.keys(places).map((id) => [id, name(id)] as const).sort((a, b) => a[1].localeCompare(b[1], lang === 'lld' ? 'de' : lang));
+
+/* ---------- Facts the story is built on (all derived from the data) ---------- */
+const v1950 = at(first);
+const firstAbove = (threshold: number) => years[data.provincial.findIndex((v) => v != null && v >= threshold)];
+const y10 = firstAbove(10e6);
+const v1980 = at(1980);
+const plateau = years.filter((y) => y >= 1980 && y <= 2000).map(at);
+const plateauLow = Math.min(...plateau);
+const plateauHigh = Math.max(...plateau);
+const v2019 = at(2019);
+const v2020 = at(2020);
+const drop = (v2020 / v2019 - 1) * 100;
+let lowSince = first;
+for (let i = years.indexOf(2019); i >= 0; i--) {
+  const value = data.provincial[i];
+  if (value != null && value < v2020) { lowSince = years[i]; break; }
+}
+const i2020 = years.indexOf(2020);
+const withData2020 = Object.values(places).filter((p) => p.nights[i2020] != null && p.nights[i2020 - 1]);
+const declined2020 = withData2020.filter((p) => p.nights[i2020]! < p.nights[i2020 - 1]!).length;
+const recoveredIn = years.find((y, i) => y > 2020 && (data.provincial[i] ?? 0) > v2019)!;
+const vLatest = data.provincial[last]!;
+
+const leaderOf = (i: number) => Object.entries(places)
+  .filter(([, p]) => p.nights[i] != null)
+  .sort((a, b) => b[1].nights[i]! - a[1].nights[i]!)[0]?.[0];
+const firstLeader = leaderOf(0)!;
+const handoverIndex = years.findIndex((_, i) => data.provincial[i] != null && leaderOf(i) !== firstLeader);
+const handoverYear = years[handoverIndex];
+const newLeader = name(leaderOf(handoverIndex)!);
+
+const ranked = Object.entries(places)
+  .map(([id, place]) => ({ id, name: name(id), nights: place.nights[last] ?? 0 }))
+  .sort((a, b) => b.nights - a.nights);
+const leader = ranked[0];
+const topTen = ranked.slice(0, 10);
+const topTenShare = (topTen.reduce((sum, p) => sum + p.nights, 0) / vLatest) * 100;
+
+const baseYear = 2000;
+const baseIndex = years.indexOf(baseYear);
+const growthRows = Object.entries(places)
+  .filter(([, place]) => (place.nights[baseIndex] ?? 0) >= 100_000 && place.nights[last] != null)
+  .map(([id, place]) => ({ id, name: name(id), from: place.nights[baseIndex]!, to: place.nights[last]!, change: (place.nights[last]! / place.nights[baseIndex]! - 1) * 100 }))
+  .sort((a, b) => b.change - a.change);
+const provincialGrowth = (vLatest / at(baseYear) - 1) * 100;
+const growthTop = growthRows.slice(0, 8);
+const growthBottom = growthRows.slice(-2);
+const riser = growthTop[0];
+const growthMax = riser.change;
+const growthMin = Math.min(0, growthBottom.at(-1)!.change);
+const growthScale = (value: number) => (value - growthMin) / (growthMax - growthMin);
+
+/* ---------- Trend stage geometry (hand-drawn so it can morph between steps) ---------- */
+const W = 640, H = 400, L = 44, R = 616, T = 24, B = 360;
+const yMax = 40e6;
+const sx = (year: number) => L + ((year - first) / (latest - first)) * (R - L);
+const sy = (value: number) => B - (value / yMax) * (B - T);
+let line = '';
+let gap = true;
+for (const [i, value] of data.provincial.entries()) {
+  if (value == null) { gap = true; continue; }
+  line += `${gap ? 'M' : 'L'}${sx(years[i]).toFixed(1)},${sy(value).toFixed(1)}`;
+  gap = false;
+}
+const area = `${line}L${sx(latest)},${B}L${sx(first)},${B}Z`;
+const gridValues = [10e6, 20e6, 30e6, 40e6];
+const trend = { first, latest, L, R, W, values: data.provincial, x: years.map(sx), y: data.provincial.map((v) => (v == null ? null : sy(v))) };
+
 const boundaries = structuredClone(municipalGeometry);
 // d3-geo uses the opposite polygon winding from the WFS GeoJSON.
 for (const feature of boundaries.features) {
@@ -18,87 +100,251 @@ for (const feature of boundaries.features) {
   const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
   for (const polygon of polygons) for (const ring of polygon) ring.reverse();
 }
-const paths = geoPath(geoMercator().fitExtent([[20, 20], [720, 380]], boundaries));
-const places = data.places as Record<string, { de: string; it: string; nights: (number | null)[] }>;
+const paths = geoPath(geoMercator().fitExtent([[8, 8], [732, 432]], boundaries));
+
+/* ---------- The story ---------- */
+type Step = { id: string; layer: 'trend' | 'map' | 'race' | 'bars' | 'end'; kicker: string; big?: string; text: string; attrs?: Record<string, string | number> };
+const steps: Step[] = [
+  { id: 'start', layer: 'trend', kicker: `${first}`, big: mio(v1950),
+    text: t(`Übernachtungen zählte Südtirol im Jahr ${first}. Der Anfang einer Geschichte über 75 Jahre Tourismus.`, `pernottamenti contava l’Alto Adige nel ${first}. L’inizio di una storia lunga 75 anni.`, `pernotamënc â Südtirol tl ann ${first}. Le scomenciamënt de na storia de 75 agn de turism.`),
+    attrs: { 'data-to': first } },
+  { id: 'boom', layer: 'trend', kicker: t('Der Boom', 'Il boom', 'Le boom'), big: `${whole.format(v1980 / v1950)}×`,
+    text: t(`In den 60er- und 70er-Jahren explodiert der Tourismus. ${y10} sind es 10 Millionen, 1980 schon ${mio(v1980)} Übernachtungen im Jahr.`, `Negli anni ’60 e ’70 il turismo esplode. Nel ${y10} si superano i 10 milioni di pernottamenti, nel 1980 sono già ${mio(v1980)} l’anno.`, `Ti agn ’60 y ’70 esplodësc le turism. Tl ${y10} él 10 miliuns, tl 1980 bele ${mio(v1980)} pernotamënc al ann.`),
+    attrs: { 'data-to': 1980 } },
+  { id: 'plateau', layer: 'trend', kicker: '1980–2000', big: t('Plateau', 'Stallo', 'Plateau'),
+    text: t(`Danach flacht die Kurve ab. Zwanzig Jahre lang liegen die Übernachtungen zwischen ${mio(plateauLow)} und ${mio(plateauHigh)} pro Jahr.`, `Poi la curva si appiattisce. Per vent’anni i pernottamenti oscillano tra ${mio(plateauLow)} e ${mio(plateauHigh)} l’anno.`, `Do chësc vëgn la curva plata. Por vint agn stà i pernotamënc danter ${mio(plateauLow)} y ${mio(plateauHigh)} al ann.`),
+    attrs: { 'data-to': 2000 } },
+  { id: 'growth', layer: 'trend', kicker: '2000–2019', big: mio(v2019),
+    text: t(`Ab der Jahrtausendwende wächst der Tourismus wieder, fast Jahr für Jahr. 2019 wird ein neuer Rekord erreicht.`, `Dal nuovo millennio il turismo torna a crescere, quasi ogni anno. Nel 2019 si tocca un nuovo record.`, `Dal 2000 incà crësc le turism indô, scemia vigni ann. Tl 2019 rovun a n record nü.`),
+    attrs: { 'data-to': 2019 } },
+  { id: 'crash', layer: 'trend', kicker: '2020', big: `${whole.format(drop)} %`,
+    text: t(`Dann kommt die Pandemie. In einem einzigen Jahr bricht ein Drittel der Übernachtungen weg. So wenige gab es zuletzt ${lowSince}.`, `Poi arriva la pandemia. In un solo anno sparisce un terzo dei pernottamenti: così pochi non se ne vedevano dal ${lowSince}.`, `Spo vëgnel la pandemia. Te n ann sol vá n terz di pernotamënc pordü. Tan püc ne n’êl plü nia sté dal ${lowSince} incà.`),
+    attrs: { 'data-to': 2020, 'data-tone': 'warm' } },
+  { id: 'record', layer: 'trend', kicker: `${latest}`, big: mio(vLatest),
+    text: t(`Die Erholung kommt schnell: Schon ${recoveredIn} liegt Südtirol über dem Vorkrisenniveau. ${latest} wird das stärkste Jahr der Geschichte.`, `La ripresa è rapida: già nel ${recoveredIn} l’Alto Adige supera i livelli pre‑crisi. Il ${latest} diventa l’anno più forte della storia.`, `La recuperaziun vëgn debota: bele tl ${recoveredIn} é Südtirol sura le livel da dant la crisa. Le ${latest} devënta l’ann plü fort dla storia.`),
+    attrs: { 'data-to': latest } },
+  { id: 'spread', layer: 'map', kicker: t('Über das Land', 'Sul territorio', 'Sön le teritore'), big: `${first} → ${latest}`,
+    text: t(`Doch wo wird übernachtet? Sieh zu, wie sich der Tourismus über die ${list.length} Gemeinden ausbreitet. Je dunkler, desto mehr Übernachtungen.`, `Ma dove si pernotta? Guarda come il turismo si diffonde nei ${list.length} comuni. Più scuro, più pernottamenti.`, `Mo olà vëgnel pa pernoté? Ciara co che le turism se slargia fora sön i ${list.length} comuns. Plü scür, plü de pernotamënc.`),
+    attrs: { 'data-mode': 'nights', 'data-play': 'true' } },
+  { id: 'red', layer: 'map', kicker: t('2020, Gemeinde für Gemeinde', '2020, comune per comune', '2020, comun por comun'), big: `${declined2020} / ${withData2020.length}`,
+    text: t(`Gemeinden verlieren im Pandemiejahr Gäste. Die Karte zeigt die Veränderung zum Vorjahr und färbt sich rot.`, `comuni perdono ospiti nell’anno della pandemia. La mappa mostra la variazione sull’anno prima e si tinge di rosso.`, `comuns pert ghesć tl ann dla pandemia. La chêrta mostra la mudaziun cun l’ann dant y se colorëia de cöce.`),
+    attrs: { 'data-mode': 'change', 'data-year': 2020, 'data-tone': 'warm' } },
+  { id: 'few', layer: 'map', kicker: t('Konzentration', 'Concentrazione', 'Concentraziun'), big: `${whole.format(topTenShare)} %`,
+    text: t(`aller Übernachtungen entfallen auf nur 10 der ${list.length} Gemeinden, vor allem in den Dolomitentälern und rund um Meran.`, `dei pernottamenti si concentra in soli 10 dei ${list.length} comuni, soprattutto nelle valli dolomitiche e attorno a Merano.`, `de düć i pernotamënc é te ma 10 di ${list.length} comuns, dantadöt tles valades dles Dolomites y incër Maran.`),
+    attrs: { 'data-mode': 'nights', 'data-year': latest, 'data-focus': topTen.map((p) => p.id).join(' ') } },
+  { id: 'leader', layer: 'map', kicker: leader.name, big: mio(leader.nights),
+    text: leader.nights > v1950
+      ? t(`Übernachtungen zählt ${leader.name} heute, mehr als ganz Südtirol im Jahr ${first}.`, `pernottamenti conta oggi ${leader.name}: più di tutto l’Alto Adige nel ${first}.`, `pernotamënc à ${leader.name} al dé d’ancö, deplü che döt Südtirol tl ann ${first}.`)
+      : t(`Übernachtungen zählt ${leader.name} heute, mehr als jede andere Gemeinde.`, `pernottamenti conta oggi ${leader.name}: più di ogni altro comune.`, `pernotamënc à ${leader.name} al dé d’ancö, deplü che vigni ater comun.`),
+    attrs: { 'data-mode': 'nights', 'data-year': latest, 'data-focus': leader.id } },
+  { id: 'race', layer: 'race', kicker: t('Rangliste', 'Classifica', 'Classifica'), big: t('Wechsel an der Spitze', 'Cambio al vertice', 'Mudaziun tla piza'),
+    text: t(`Jahrzehntelang führt ${places[firstLeader].de}. ${handoverYear} übernimmt ${newLeader}, und die Dolomitenorte ziehen an den Städten vorbei.`, `Per decenni è in testa ${places[firstLeader].it}. Nel ${handoverYear} passa davanti ${newLeader} e le località dolomitiche superano le città.`, `Por dezenns é ${name(firstLeader)} danfora. Tl ${handoverYear} passa ${newLeader} dant y i paisc dles Dolomites passa dant ales cités.`),
+    attrs: { 'data-play': 'true' } },
+  { id: 'risers', layer: 'bars', kicker: t(`Seit ${baseYear}`, `Dal ${baseYear}`, `Dal ${baseYear}`), big: `+${whole.format(riser.change)} %`,
+    text: t(`${riser.name} wuchs am stärksten: von ${number.format(riser.from)} auf ${number.format(riser.to)} Übernachtungen. Ganz Südtirol legte im selben Zeitraum um ${whole.format(provincialGrowth)} % zu.`, `${riser.name} è cresciuto più di tutti: da ${number.format(riser.from)} a ${number.format(riser.to)} pernottamenti. L’intero Alto Adige è cresciuto del ${whole.format(provincialGrowth)}%.`, `${riser.name} é chersciü le plü: da ${number.format(riser.from)} a ${number.format(riser.to)} pernotamënc. Döt Südtirol é chersciü tl medemo tëmp dl ${whole.format(provincialGrowth)} %.`) },
+  { id: 'end', layer: 'end', kicker: t('Jetzt du', 'Tocca a te', 'Sëgn tö'), big: t('Und deine Gemeinde?', 'E il tuo comune?', 'Y to comun?'),
+    text: t(`Erkunde alle ${list.length} Gemeinden über 75 Jahre: auf der Karte, im Zeitverlauf und als CSV.`, `Esplora tutti i ${list.length} comuni in 75 anni: sulla mappa, nel tempo e in CSV.`, `Descurí düć i ${list.length} comuns sön 75 agn: sön la chêrta, tl decurs dl tëmp y sciöche CSV.`) },
+];
+const decades = [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020];
+const position = (year: number) => (year - first) / (latest - first);
 ---
 <!doctype html>
 <html lang={lang}>
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content={de ? 'Entdecke die Tourismusentwicklung in Südtirol seit 1950.' : 'Scopri come è cambiato il turismo in Alto Adige dal 1950.'} />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#f4f2ec" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0e1512" media="(prefers-color-scheme: dark)" />
+  <meta name="description" content={t('Eine Datengeschichte über 75 Jahre Tourismus in Südtirol.', 'Una storia di dati su 75 anni di turismo in Alto Adige.', 'Na storia de dac sön 75 agn de turism te Südtirol.')} />
   <title>{title}</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="alternate" hreflang="de" href="/" />
+  <link rel="alternate" hreflang="it" href="/it/" />
+  <link rel="alternate" hreflang="lld" href="/lld/" />
 </head>
-<body>
+<body data-view="story">
   <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href={de ? '/' : '/it/'}>{title}<span>.</span></a>
-      <nav aria-label={de ? 'Sprache' : 'Lingua'}>
-        <a href="/" lang="de" aria-current={de ? 'page' : undefined}>DE</a>
-        <a href="/it/" lang="it" aria-current={!de ? 'page' : undefined}>IT</a>
+    <div class="header-inner">
+      <a class="brand" href={pathOf(lang)}>
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 26 12 10l6 9 4-5 8 12Z" /></svg>
+        <span>{title}</span>
+      </a>
+      <div class="views" role="tablist" aria-label={t('Ansicht', 'Vista', 'Vijualisaziun')}>
+        <button type="button" role="tab" data-view="story" aria-selected="true" aria-controls="story">{t('Geschichte', 'Storia', 'Storia')}</button>
+        <button type="button" role="tab" data-view="explore" aria-selected="false" aria-controls="explore">{t('Erkunden', 'Esplora', 'Descurí')}</button>
+      </div>
+      <nav class="lang" aria-label={t('Sprache', 'Lingua', 'Lingaz')}>
+        <a href="/" lang="de" aria-current={lang === 'de' ? 'page' : undefined}>DE</a>
+        <a href="/it/" lang="it" aria-current={lang === 'it' ? 'page' : undefined}>IT</a>
+        <a href="/lld/" lang="lld" title="Ladin" aria-current={lang === 'lld' ? 'page' : undefined}>LAD</a>
       </nav>
     </div>
+    <div class="progress" aria-hidden="true">{steps.map(() => <i></i>)}</div>
   </header>
-  <main class="wrap">
-    <section class="intro">
-      <div>
-        <p class="eyebrow">{de ? 'Tourismus · 1950–2025' : 'Turismo · 1950–2025'}</p>
-        <h1>{de ? 'Wie hat sich der Tourismus verändert?' : 'Com’è cambiato il turismo?'}</h1>
-        <p>{de ? 'Entdecke, wie sich die Übernachtungen in den Südtiroler Gemeinden seit 1950 entwickelt haben.' : 'Esplora l’andamento dei pernottamenti nei comuni dell’Alto Adige dal 1950.'}</p>
-      </div>
-      <aside class="intro-stat">
-        <strong>{number.format(data.provincial.at(-1)!)}</strong>
-        <span>{de ? 'Übernachtungen in Südtirol im Jahr' : 'pernottamenti in Alto Adige nel'} {latest}</span>
-      </aside>
-    </section>
 
-    <section class="explorer" aria-labelledby="map-heading">
-      <div class="map-panel">
-        <div class="map-title">
-          <h2 id="map-heading">{de ? 'Übernachtungen nach Gemeinde' : 'Pernottamenti per comune'}</h2>
-          <output id="year-value" for="year">{latest}</output>
+  <main>
+    <!-- ======== Story ======== -->
+    <section id="story" class="story" role="tabpanel" aria-roledescription={t('Datengeschichte', 'Storia di dati', 'Storia de dac')} aria-label={t('Tourismus in Südtirol', 'Turismo in Alto Adige', 'Turism te Südtirol')}>
+      <div class="stage" id="stage">
+        <div class="layer layer-trend" aria-hidden="true">
+          <svg viewBox={`0 0 ${W} ${H}`} class="trend">
+            <defs>
+              <clipPath id="reveal"><rect id="reveal-rect" x="0" y="0" width={W} height={H} /></clipPath>
+              <linearGradient id="area-fill" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0" class="stop-a" />
+                <stop offset="1" class="stop-b" />
+              </linearGradient>
+            </defs>
+            {gridValues.map((value) => (
+              <g class="grid">
+                <line x1={L} x2={R} y1={sy(value)} y2={sy(value)} />
+                <text x={L - 8} y={sy(value) + 4}>{whole.format(value / 1e6)} {t('Mio.', 'mln', 'mio.')}</text>
+              </g>
+            ))}
+            <line class="baseline" x1={L} x2={R} y1={B} y2={B} />
+            {decades.map((year) => <text class="xlabel" x={sx(year)} y={B + 24}>{year}</text>)}
+            <rect class="band anno" x={sx(1980)} width={sx(2000) - sx(1980)} y={T} height={B - T} data-on="plateau" />
+            <g clip-path="url(#reveal)">
+              <path class="area" d={area} />
+              <path class="line" d={line} />
+            </g>
+            <g class="anno" data-on="boom">
+              <circle cx={sx(y10)} cy={sy(at(y10))} r="5" />
+              <text x={sx(y10) - 10} y={sy(at(y10)) - 10} text-anchor="end">10 {t('Mio.', 'mln', 'mio.')} · {y10}</text>
+            </g>
+            <g class="anno" data-on="plateau"><text x={(sx(1980) + sx(2000)) / 2} y={T + 20} text-anchor="middle">{t('20 Jahre Plateau', '20 anni di stallo', '20 agn de plateau')}</text></g>
+            <g class="anno" data-on="crash"><line class="ref" x1={sx(lowSince)} x2={sx(2020)} y1={sy(v2020)} y2={sy(v2020)} /><text class="note" x={sx(lowSince)} y={sy(v2020) + 18}>{t('Niveau von', 'livello del', 'Livel dl')} {lowSince}</text></g>
+            <g class="anno warm" data-on="crash record">
+              <circle cx={sx(2020)} cy={sy(v2020)} r="6" />
+              <text x={sx(2020) - 12} y={sy(v2020) + 5} text-anchor="end">{t('Pandemie', 'Pandemia', 'Pandemia')}</text>
+            </g>
+            <g class="head" id="trend-head"><circle r="7" /><text id="trend-head-label" y="-16" text-anchor="middle"></text></g>
+          </svg>
+          <script is:inline type="application/json" id="trend-data" set:html={JSON.stringify(trend)}></script>
         </div>
-        <svg id="municipal-map" viewBox="0 0 740 400" role="img" aria-labelledby="map-heading">
-          {boundaries.features.map((feature) => {
-            const { id } = feature.properties;
-            return <path data-place={id} d={paths(feature)}><title>{places[id][lang]}</title></path>;
-          })}
-        </svg>
-        <div class="legend" id="legend" aria-label={de ? 'Farbskala' : 'Scala cromatica'}></div>
-        <div class="timeline">
-          <button id="play" type="button" aria-pressed="false">{de ? 'Abspielen' : 'Riproduci'}</button>
-          <div class="slider">
-            <label class="sr-only" for="year">{de ? 'Jahr' : 'Anno'}</label>
-            <input type="range" id="year" min={data.years[0]} max={latest} value={latest} />
-            <div><span>{data.years[0]}</span><span>{latest}</span></div>
+
+        <div class="layer layer-map" id="story-map-slot">
+          <div class="map-wrap" id="map-wrap">
+            <output class="year-badge" data-year>{latest}</output>
+            <svg id="municipal-map" viewBox="0 0 740 440" role="img" aria-label={t('Karte der Südtiroler Gemeinden', 'Mappa dei comuni dell’Alto Adige', 'Chêrta di comuns de Südtirol')}>
+              {boundaries.features.map((feature) => {
+                const { id } = feature.properties;
+                return <path data-place={id} d={paths(feature)}></path>;
+              })}
+            </svg>
+            <div class="map-labels" id="map-labels" aria-hidden="true"></div>
+            <div id="tooltip" class="tooltip" role="status" hidden></div>
+          </div>
+          <div class="legend" id="legend"></div>
+        </div>
+
+        <div class="layer layer-race" aria-hidden="true">
+          <output class="race-year" data-year>{latest}</output>
+          <ol id="race-list" class="race"></ol>
+        </div>
+
+        <div class="layer layer-bars" aria-hidden="true">
+          <div class="bars" style={`--avg:${growthScale(provincialGrowth)}`}>
+            <span class="avg-line"><em>{t('Südtirol', 'Alto Adige', 'Südtirol')} +{whole.format(provincialGrowth)} %</em></span>
+            {[...growthTop, null, ...growthBottom].map((row, index) => row == null
+              ? <div class="bar-gap">···</div>
+              : (
+                <div class={`bar-row${index === 0 ? ' top' : ''}`} style={`--i:${index}`}>
+                  <span class="bar-name">{row.name}</span>
+                  <span class="bar-track"><span class={`bar${row.change < 0 ? ' neg' : ''}`} style={`--a:${growthScale(Math.min(0, row.change))};--b:${growthScale(Math.max(0, row.change))}`}></span></span>
+                  <span class="bar-value">{row.change > 0 ? '+' : ''}{whole.format(row.change)} %</span>
+                </div>
+              ))}
           </div>
         </div>
-      </div>
-      <aside class="detail">
-        <label for="municipality">{de ? 'Gebiet auswählen' : 'Scegli un territorio'}</label>
-        <select id="municipality">
-          <option value="">{province}</option>
-          {list.map(([id, place]) => <option value={id}>{place[lang]}</option>)}
-        </select>
-        <div class="detail-summary" aria-live="polite">
-          <strong id="count">{number.format(data.provincial.at(-1)!)}</strong>
-          <p id="detail-period">{de ? 'Übernachtungen' : 'Pernottamenti'} · {latest}</p>
+
+        <div class="layer layer-end" aria-hidden="true">
+          <svg viewBox={`0 0 ${W} ${H}`} class="trend mini" preserveAspectRatio="none"><path class="area" d={area} /><path class="line" d={line} /></svg>
         </div>
-        <h3>{de ? 'Verlauf seit 1950' : 'Andamento dal 1950'}</h3>
-        <div id="chart"></div>
-        <a id="download" download="turismo.csv">{de ? 'Zeitreihe als CSV herunterladen' : 'Scarica la serie storica in CSV'}</a>
-      </aside>
+
+        <button type="button" class="tap tap-prev" aria-hidden="true" tabindex="-1"></button>
+        <button type="button" class="tap tap-next" aria-hidden="true" tabindex="-1"></button>
+      </div>
+
+      <div class="captions" id="captions">
+        <div class="caption-track" aria-live="polite">
+          {steps.map((step, index) => (
+            <article class="step" id={`step-${step.id}`} data-step={step.id} data-layer={step.layer} data-index={index} {...step.attrs}>
+              <p class="kicker">{step.kicker}</p>
+              {step.big && <p class="big">{step.big.replaceAll(' %', '\u00a0%')}</p>}
+              <p class="text">{step.text.replaceAll(' %', '\u00a0%')}</p>
+              {step.layer === 'end' && (
+                <div class="end-actions">
+                  <button type="button" class="primary" data-goto-view="explore">{t('Selbst erkunden', 'Esplora', 'Descurí tö instës')} <span aria-hidden="true">→</span></button>
+                  <button type="button" class="secondary" data-restart>{t('Nochmal ansehen', 'Rivedi', 'Ciaré indô')}</button>
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
+        <div class="step-nav">
+          <button type="button" id="prev" aria-label={t('Zurück', 'Indietro', 'Zoruch')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
+          <span id="step-count" class="step-count">1 / {steps.length}</span>
+          <button type="button" id="next" aria-label={t('Weiter', 'Avanti', 'Inant')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
+        </div>
+      </div>
     </section>
-    <noscript><p>{de ? 'Für Karte und Jahresregler ist JavaScript erforderlich.' : 'Per usare la mappa e il selettore dell’anno serve JavaScript.'}</p></noscript>
-    <footer>
-      <h2>{de ? 'Quellen und Methode' : 'Fonti e metodo'}</h2>
-      <p>{de ? 'Übernachtungen sind die von Gästen in Beherbergungsbetrieben verbrachten Nächte. Die Werte für 2025 sind laut ASTAT vorläufig.' : 'I pernottamenti sono le notti trascorse dagli ospiti nelle strutture ricettive. Secondo ASTAT i dati del 2025 sono provvisori.'}</p>
-      <p>{de ? 'Die Karte verwendet heutige Gemeindegrenzen. Historische Gebietsänderungen können Vergleiche beeinflussen. 1958 ist im gesamten Tabellenblatt ohne positive Werte und wird als Datenlücke dargestellt. Für Ulten fehlen 2016 und 2017 wegen widersprüchlicher Jahresangaben in der Quelle.' : 'La mappa usa i confini comunali attuali. Le variazioni territoriali possono influire sui confronti. Per il 1958 la tabella non riporta alcun valore positivo e l’anno è mostrato come dato mancante. Per Ultimo, il 2016 e il 2017 sono omessi per incongruenze negli anni indicati dalla fonte.'}</p>
-      <ul>
-        <li><a href="https://astat.provinz.bz.it/de/publikationen/zeitreihe-zum-tourismus-und-gemeindetabellen-1950-2025">ASTAT · {de ? 'Tourismuszeitreihe und Gemeindetabellen, Mai 2026' : 'Serie storica e tabelle comunali del turismo, maggio 2026'}</a></li>
-        <li><a href="https://natur-raum.provinz.bz.it/de/geodienste-nutzen">GeoBrowser · {de ? 'Gemeindegrenzen' : 'Confini comunali'}</a></li>
-      </ul>
-    </footer>
+
+    <!-- ======== Explore ======== -->
+    <section id="explore" class="explore" role="tabpanel" aria-label={t('Selbst erkunden', 'Esplora', 'Descurí tö instës')} hidden>
+      <div class="explore-grid">
+        <div class="explore-main">
+          <div class="explore-controls">
+            <div class="select-row">
+              <label class="sr-only" for="municipality">{t('Gebiet', 'Territorio', 'Teritore')}</label>
+              <select id="municipality">
+                <option value="">{t('Südtirol insgesamt', 'Totale Alto Adige', 'Döt Südtirol')}</option>
+                {list.map(([id, label]) => <option value={id}>{label}</option>)}
+              </select>
+              <button id="reset" class="ghost" type="button" hidden aria-label={t('Auswahl zurücksetzen', 'Annulla selezione', 'Anulé la scelta')}>×</button>
+            </div>
+            <div class="segmented" role="radiogroup" aria-label={t('Darstellung', 'Visualizzazione', 'Rapresentaziun')}>
+              <label><input type="radio" name="mode" value="nights" checked /><span>{t('Übernachtungen', 'Pernottamenti', 'Pernotamënc')}</span></label>
+              <label><input type="radio" name="mode" value="change" /><span>{t('Zum Vorjahr', 'Sull’anno prima', 'Cun l’ann dant')}</span></label>
+            </div>
+          </div>
+          <div class="explore-map" id="explore-map-slot"></div>
+          <div class="timeline">
+            <button id="play" class="play" type="button" aria-pressed="false" aria-label={t('Abspielen', 'Riproduci', 'Avia')}>
+              <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>
+              <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z" /></svg>
+            </button>
+            <div class="slider">
+              <label class="sr-only" for="year">{t('Jahr', 'Anno', 'Ann')}</label>
+              <input type="range" id="year" min={first} max={latest} value={latest} style="--p:1" />
+              <div class="ticks" aria-hidden="true">{decades.map((year) => <span style={`--x:${position(year)}`}>{year}</span>)}</div>
+            </div>
+          </div>
+        </div>
+        <div class="detail">
+          <div class="detail-summary" aria-live="polite">
+            <p id="detail-period" class="muted">{t('Übernachtungen', 'Pernottamenti', 'Pernotamënc')} · {latest}</p>
+            <strong id="count">{number.format(vLatest)}</strong>
+            <div class="chips"><span id="delta" class="chip"></span><span id="rank" class="chip neutral"></span></div>
+          </div>
+          <div id="chart"></div>
+          <a id="download" class="link-button" download="turismo.csv">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16" /></svg>
+            {t('Zeitreihe als CSV', 'Serie storica in CSV', 'Seria storica sciöche CSV')}
+          </a>
+          <details class="sources">
+            <summary>{t('Quellen und Methode', 'Fonti e metodo', 'Fontanes y metoda')}</summary>
+            <p>{t('Übernachtungen sind die von Gästen in Beherbergungsbetrieben verbrachten Nächte. Die Werte für 2025 sind laut ASTAT vorläufig. Die Karte verwendet heutige Gemeindegrenzen; historische Gebietsänderungen können Vergleiche beeinflussen. 1958 ist im gesamten Tabellenblatt ohne positive Werte und wird als Datenlücke dargestellt. Für Ulten fehlen 2016 und 2017 wegen widersprüchlicher Jahresangaben in der Quelle.', 'I pernottamenti sono le notti trascorse dagli ospiti nelle strutture ricettive. Secondo ASTAT i dati del 2025 sono provvisori. La mappa usa i confini comunali attuali; le variazioni territoriali possono influire sui confronti. Per il 1958 la tabella non riporta alcun valore positivo e l’anno è mostrato come dato mancante. Per Ultimo, il 2016 e il 2017 sono omessi per incongruenze negli anni indicati dalla fonte.', 'I pernotamënc é les nets che i ghesć passa tles strotöres ricetives. Aldò dl ASTAT é i dac dl 2025 provisori. La chêrta adora i confins di comuns d’ancö; mudaziuns storiches dl teritore po influenzé i confronć. Le 1958 n’à te döta la tabela degügn valurs positifs y vëgn mostré sciöche lacuna. Por Ulten mancia le 2016 y le 2017 porchi che la fonte dá indicaziuns dl ann che se contradij.')}</p>
+            <ul>
+              <li><a href="https://astat.provinz.bz.it/de/publikationen/zeitreihe-zum-tourismus-und-gemeindetabellen-1950-2025">ASTAT · {t('Tourismuszeitreihe und Gemeindetabellen, Mai 2026', 'Serie storica e tabelle comunali del turismo, maggio 2026', 'Seria storica dl turism y tabeles di comuns, 2026')}</a></li>
+              <li><a href="https://natur-raum.provinz.bz.it/de/geodienste-nutzen">GeoBrowser · {t('Gemeindegrenzen', 'Confini comunali', 'Confins di comuns')}</a></li>
+            </ul>
+          </details>
+        </div>
+      </div>
+    </section>
+    <noscript><p class="noscript">{t('Für Animationen und Karte ist JavaScript erforderlich.', 'Per animazioni e mappa serve JavaScript.', 'Por les animaziuns y la chêrta ôn debojëgn de JavaScript.')}</p></noscript>
   </main>
 </body>
 </html>
@@ -106,64 +352,3 @@ const places = data.places as Record<string, { de: string; it: string; nights: (
 <script>
   import '../tourism';
 </script>
-
-<style is:global>
-  :root{font-family:system-ui,sans-serif;color:#192e29;background:#f6f8f5;--green:#125b46;--line:#d5e0d7}
-  *{box-sizing:border-box}
-  body{margin:0}
-  .wrap{width:min(1200px,calc(100% - 48px));margin-inline:auto}
-  .site-header{border-bottom:1px solid var(--line)}
-  .header-inner{min-height:70px;display:flex;align-items:center;justify-content:space-between;gap:16px}
-  .brand{font:700 1.5rem Georgia,serif;color:inherit;text-decoration:none}
-  .brand span{color:var(--green)}
-  nav{display:flex;gap:8px}
-  nav a{font-weight:700;padding:8px 10px;border-radius:4px;text-decoration:none}
-  nav a[aria-current]{background:#dcebe1}
-  a{color:var(--green)}
-  .intro{display:grid;grid-template-columns:1.7fr 1fr;align-items:end;gap:48px;padding:64px 0 40px}
-  .eyebrow{font-size:.9rem;letter-spacing:.09em;text-transform:uppercase;font-weight:750;color:var(--green);margin:0 0 14px}
-  h1,h2,h3,p{margin-top:0}
-  h1{font:700 clamp(2.6rem,6vw,5.1rem)/.99 Georgia,serif;letter-spacing:-.055em;margin-bottom:20px}
-  p{line-height:1.6}
-  .intro p:last-child{max-width:52ch;margin-bottom:0}
-  .intro-stat{border-left:3px solid #91b99f;padding:4px 0 4px 20px;display:grid;gap:7px}
-  .intro-stat strong,.detail-summary strong{font:700 clamp(2rem,4vw,3.6rem)/1 Georgia,serif;color:var(--green)}
-  .explorer{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(245px,1fr);border:1px solid var(--line);background:white;border-radius:12px;overflow:hidden}
-  .map-panel,.detail{padding:24px}
-  .detail{background:#ecf3ed;border-left:1px solid var(--line);min-width:0}
-  .map-title{display:flex;gap:14px;align-items:baseline;justify-content:space-between}
-  h2{font-size:1.2rem;margin-bottom:12px}
-  h3{font-size:1rem;margin-bottom:12px}
-  #year-value{font:700 1.9rem Georgia,serif;color:var(--green)}
-  #municipal-map{display:block;width:100%;background:#f4f8f5;border-radius:6px}
-  #municipal-map path{fill:#c1ddca;stroke:white;stroke-width:.75;cursor:pointer}
-  #municipal-map path:hover,#municipal-map path.selected{stroke:#142d27;stroke-width:2}
-  .legend{display:flex;flex-wrap:wrap;gap:8px 14px;margin:15px 0;font-size:.875rem}
-  .legend span{display:inline-flex;align-items:center;gap:6px}
-  .legend i{width:14px;height:14px;border:1px solid #182c2733;border-radius:2px}
-  .timeline{display:flex;gap:16px;align-items:start}
-  button,select{font:inherit;border:1px solid #a6bcae;border-radius:5px}
-  button{background:#125b46;color:white;padding:8px 12px;cursor:pointer}
-  .slider{flex:1;min-width:0}
-  input[type=range]{width:100%;margin-inline:0;accent-color:var(--green)}
-  .slider div{display:flex;justify-content:space-between;font-size:.875rem}
-  .detail label{display:block;font-weight:650;margin-bottom:6px}
-  select{width:100%;padding:10px;background:white;color:inherit}
-  .detail-summary{margin-top:25px}
-  .detail-summary p{margin:7px 0 24px}
-  #chart{min-height:160px}
-  #chart svg{display:block;width:100%;height:auto}
-  #download{display:inline-block;margin-top:16px}
-  footer{max-width:72ch;padding:34px 0 48px}
-  footer ul{padding-left:20px}
-  footer li{margin-block:6px}
-  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-  :focus-visible{outline:3px solid #ad4e23;outline-offset:3px}
-  @media(max-width:760px){
-    .wrap{width:calc(100% - 32px)}
-    .intro,.explorer{grid-template-columns:1fr}
-    .intro{gap:24px;padding:40px 0 28px}
-    .detail{border-left:0;border-top:1px solid var(--line)}
-    .map-panel,.detail{padding:16px}
-  }
-</style>
