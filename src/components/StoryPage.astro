@@ -1,0 +1,105 @@
+---
+// Shared shell for every data story: header, progress, stage, narrative captions and explore view.
+// Each story fills the `stage` slot with its layers and the `explore` slot with its own tools.
+import '@fontsource-variable/fraunces';
+import '@fontsource-variable/inter';
+import '../styles/global.css';
+import { pathOf, translator, type Lang, type Page } from '../i18n';
+
+export type Step = {
+  id: string;
+  layer: string;
+  kicker: string;
+  big?: string;
+  text: string;
+  tone?: 'warm';
+  attrs?: Record<string, string | number>;
+};
+
+interface Props {
+  lang: Lang;
+  page: Exclude<Page, 'hub'>;
+  title: string;
+  description: string;
+  steps: Step[];
+}
+
+const { lang, page, title, description, steps } = Astro.props;
+const t = translator(lang);
+const site = t('Südtirol in Zahlen', 'Alto Adige in cifre', 'Südtirol te cifres');
+const nbsp = (text: string) => text.replaceAll(' %', ' %');
+---
+<!doctype html>
+<html lang={lang}>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#f4f2ec" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0e1512" media="(prefers-color-scheme: dark)" />
+  <meta name="description" content={description} />
+  <title>{title} · {site}</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="alternate" hreflang="de" href={pathOf('de', page)} />
+  <link rel="alternate" hreflang="it" href={pathOf('it', page)} />
+  <link rel="alternate" hreflang="lld" href={pathOf('lld', page)} />
+</head>
+<body data-view="story" data-page={page}>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href={pathOf(lang)} aria-label={`${site} – ${t('Alle Themen', 'Tutti i temi', 'Duć i tematics')}`}>
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 26 12 10l6 9 4-5 8 12Z" /></svg>
+        <span>{title}</span>
+      </a>
+      <div class="views" role="tablist" aria-label={t('Ansicht', 'Vista', 'Vijualisaziun')}>
+        <button type="button" role="tab" data-view="story" aria-selected="true" aria-controls="story">{t('Geschichte', 'Storia', 'Storia')}</button>
+        <button type="button" role="tab" data-view="explore" aria-selected="false" aria-controls="explore">{t('Erkunden', 'Esplora', 'Descurí')}</button>
+      </div>
+      <nav class="lang" aria-label={t('Sprache', 'Lingua', 'Lingaz')}>
+        <a href={pathOf('de', page)} lang="de" aria-current={lang === 'de' ? 'page' : undefined}>DE</a>
+        <a href={pathOf('it', page)} lang="it" aria-current={lang === 'it' ? 'page' : undefined}>IT</a>
+        <a href={pathOf('lld', page)} lang="lld" title="Ladin" aria-current={lang === 'lld' ? 'page' : undefined}>LAD</a>
+      </nav>
+    </div>
+    <div class="progress" aria-hidden="true">{steps.map(() => <i></i>)}</div>
+  </header>
+
+  <main>
+    <section id="story" class="story" role="tabpanel" aria-roledescription={t('Datengeschichte', 'Storia di dati', 'Storia de dac')} aria-label={title}>
+      <div class="stage" id="stage">
+        <slot name="stage" />
+        <button type="button" class="tap tap-prev" aria-hidden="true" tabindex="-1"></button>
+        <button type="button" class="tap tap-next" aria-hidden="true" tabindex="-1"></button>
+      </div>
+
+      <div class="captions" id="captions">
+        <div class="caption-track" aria-live="polite">
+          {steps.map((step, index) => (
+            <article class="step" id={`step-${step.id}`} data-step={step.id} data-layer={step.layer} data-index={index} data-tone={step.tone} {...step.attrs}>
+              <p class="kicker">{step.kicker}</p>
+              {step.big && <p class="big">{nbsp(step.big)}</p>}
+              <p class="text">{nbsp(step.text)}</p>
+              {index === steps.length - 1 && (
+                <div class="end-actions">
+                  <button type="button" class="primary" data-goto-view="explore">{t('Selbst erkunden', 'Esplora', 'Descurí tö instës')} <span aria-hidden="true">→</span></button>
+                  <button type="button" class="secondary" data-restart>{t('Nochmal ansehen', 'Rivedi', 'Ciaré indô')}</button>
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
+        <div class="step-nav">
+          <button type="button" id="prev" aria-label={t('Zurück', 'Indietro', 'Zoruch')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
+          <span id="step-count" class="step-count">1 / {steps.length}</span>
+          <button type="button" id="next" aria-label={t('Weiter', 'Avanti', 'Inant')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
+        </div>
+      </div>
+    </section>
+
+    <section id="explore" class="explore" role="tabpanel" aria-label={t('Selbst erkunden', 'Esplora', 'Descurí tö instës')} hidden>
+      <slot name="explore" />
+    </section>
+    <noscript><p class="noscript">{t('Für Animationen und Karte ist JavaScript erforderlich.', 'Per animazioni e mappa serve JavaScript.', 'Por les animaziuns y la chêrta ôn debojëgn de JavaScript.')}</p></noscript>
+  </main>
+</body>
+</html>

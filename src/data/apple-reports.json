@@ -1,0 +1,407 @@
+{
+ "sources": {
+  "varieties": "Agrar- und Forstbericht der Autonomen Provinz Bozen 2010–2019; Südtiroler Apfelkonsortium, Tätigkeitsberichte 2023/24 und 2024/25",
+  "prices": "Raiffeisenverband Südtirol, in: Südtiroler Apfelkonsortium, Tätigkeitsberichte 2023/24 und 2024/25",
+  "exports": "Agrar- und Forstbericht 2024, in: Südtiroler Apfelkonsortium, Tätigkeitsbericht 2024/25"
+ },
+ "varieties": {
+  "2009": {
+   "Golden Delicious": 6878.9,
+   "Gala": 3153.8,
+   "Red Delicious": 2408.4,
+   "Braeburn": 1526.3,
+   "Fuji": 1303.4,
+   "Granny Smith": 1203.5,
+   "Cripps Pink": 675.0,
+   "Jonagold": 328.6,
+   "Morgenduft": 278.9,
+   "Pinova": 164.2,
+   "Stayman Winesap": 161.9,
+   "Kanzi": 109.1,
+   "Rubens": 33.1,
+   "Elstar": 34.4,
+   "andere": 230.1,
+   "Birnen": 22.9,
+   "Gesamt": 18512.4
+  },
+  "2010": {
+   "Golden Delicious": 6962.5,
+   "Gala": 3153.4,
+   "Red Delicious": 2366.4,
+   "Braeburn": 1485.4,
+   "Fuji": 1326.0,
+   "Granny Smith": 1266.9,
+   "Cripps Pink": 721.9,
+   "Jonagold": 293.9,
+   "Morgenduft": 252.6,
+   "Pinova": 174.6,
+   "Stayman Winesap": 158.6,
+   "Kanzi": 135.3,
+   "Rubens": 29.0,
+   "Elstar": 25.4,
+   "andere": 341.0,
+   "Birnen": 20.8,
+   "Gesamt": 18713.6
+  },
+  "2013": {
+   "Golden Delicious": 6699.9,
+   "Gala": 3141.7,
+   "Red Delicious": 2290.6,
+   "Fuji": 1385.0,
+   "Granny Smith": 1352.4,
+   "Braeburn": 1196.4,
+   "Cripps Pink": 782.4,
+   "Kanzi": 286.8,
+   "Pinova": 207.9,
+   "Morgenduft": 200.0,
+   "Jonagold": 187.2,
+   "Stayman Winesap": 134.4,
+   "Rubens": 25.4,
+   "Elstar": 12.0,
+   "andere": 400.1,
+   "Birnen": 23.7,
+   "Gesamt": 18325.8
+  },
+  "2014": {
+   "Golden Delicious": 6726.3,
+   "Gala": 3238.2,
+   "Red Delicious": 2329.1,
+   "Fuji": 1381.1,
+   "Granny Smith": 1325.3,
+   "Braeburn": 1114.0,
+   "Cripps Pink": 772.9,
+   "Kanzi": 350.2,
+   "Pinova": 240.0,
+   "Morgenduft": 203.7,
+   "Jonagold": 204.1,
+   "Stayman Winesap": 128.9,
+   "Rubens": 21.8,
+   "Elstar": 12.5,
+   "andere": 427.2,
+   "Birnen": 24.6,
+   "Gesamt": 18500.0
+  },
+  "2015": {
+   "Golden Delicious": 6592.3,
+   "Gala": 3327.5,
+   "Red Delicious": 2316.5,
+   "Fuji": 1399.5,
+   "Granny Smith": 1309.8,
+   "Braeburn": 1055.7,
+   "Cripps Pink": 821.6,
+   "Kanzi": 411.0,
+   "Pinova": 273.7,
+   "Morgenduft": 190.9,
+   "Jonagold": 143.3,
+   "Stayman Winesap": 119.4,
+   "Rubens": 21.0,
+   "Elstar": 11.3,
+   "andere": 521.5,
+   "Birnen": 26.1,
+   "Gesamt": 18541.0
+  },
+  "2016": {
+   "Golden Delicious": 6380.9,
+   "Gala": 3464.9,
+   "Red Delicious": 2313.9,
+   "Fuji": 1299.3,
+   "Granny Smith": 1270.4,
+   "Braeburn": 979.7,
+   "Cripps Pink": 949.0,
+   "Kanzi": 457.7,
+   "Pinova": 331.5,
+   "Morgenduft": 160.2,
+   "Jonagold": 121.7,
+   "Stayman Winesap": 90.7,
+   "Rubens": 21.3,
+   "Elstar": 8.8,
+   "andere": 332.5,
+   "Birnen": 26.3,
+   "Gesamt": 18472.4,
+   "envy": 112.5,
+   "Topaz": 55.5,
+   "Idared": 27.7,
+   "Roho": 63.0,
+   "yello": 5.0
+  },
+  "2017": {
+   "Golden Delicious": 6186.9,
+   "Gala": 3616.9,
+   "Red Delicious": 2327.2,
+   "Granny Smith": 1252.6,
+   "Braeburn": 962.9,
+   "Jonagold": 113.1,
+   "Stayman Winesap": 67.3,
+   "envy": 119.1,
+   "Topaz": 59.9,
+   "Idared": 26.9,
+   "Roho": 57.1,
+   "yello": 19.6,
+   "andere": 399.3,
+   "Birnen": 26.9,
+   "Fuji": 1282.3,
+   "Cripps Pink": 982.4,
+   "Kanzi": 478.3,
+   "Pinova": 358.6,
+   "Morgenduft": 154.5,
+   "Rubens": 21.8,
+   "Elstar": 8.7,
+   "Gesamt": 18522.4
+  },
+  "2018": {
+   "Golden Delicious": 5833.0,
+   "Gala": 3810.5,
+   "Red Delicious": 2265.6,
+   "Fuji": 1272.5,
+   "Granny Smith": 1266.0,
+   "Cripps Pink": 1053.0,
+   "Braeburn": 926.1,
+   "Kanzi": 480.8,
+   "Pinova": 371.8,
+   "envy": 147.2,
+   "Morgenduft": 139.4,
+   "Jonagold": 107.6,
+   "Topaz": 65.7,
+   "Roho": 61.6,
+   "Stayman Winesap": 49.7,
+   "yello": 38.1,
+   "Idared": 25.4,
+   "Rubens": 21.5,
+   "Elstar": 8.6,
+   "andere": 466.2,
+   "Birnen": 28.6,
+   "Gesamt": 18438.9
+  },
+  "2019": {
+   "Golden Delicious": 5475.1,
+   "Gala": 3909.8,
+   "Red Delicious": 2156.3,
+   "Granny Smith": 1264.0,
+   "Fuji": 1240.9,
+   "Cripps Pink": 1076.7,
+   "Braeburn": 880.5,
+   "Kanzi": 517.9,
+   "Pinova": 381.7,
+   "envy": 212.1,
+   "Morgenduft": 136.1,
+   "Jonagold": 100.0,
+   "yello": 69.3,
+   "Topaz": 67.6,
+   "Roho": 65.2,
+   "Stayman Winesap": 40.5,
+   "Idared": 23.9,
+   "Rubens": 19.2,
+   "Elstar": 7.6,
+   "andere": 673.7,
+   "Birnen": 33.9,
+   "Gesamt": 18352.0
+  },
+  "2022": {
+   "Golden Delicious": 4264.9,
+   "Gala": 3687.0,
+   "Red Delicious": 1608.9,
+   "Cripps Pink": 1217.8,
+   "Granny Smith": 1256.7,
+   "Fuji": 1014.4,
+   "Kanzi": 651.2,
+   "Braeburn": 560.6,
+   "envy": 460.3,
+   "Pinova": 372.3,
+   "Morgenduft": 110.8,
+   "Topaz": 77.0,
+   "yello": 76.6,
+   "Roho": 62.2,
+   "Jonagold": 54.9,
+   "Stayman Winesap": 26.6,
+   "Idared": 17.7,
+   "Elstar": 5.2,
+   "Rubens": 7.8,
+   "andere": 2231.7,
+   "Birnen": 41.6,
+   "Gesamt": 17806.2
+  },
+  "2023": {
+   "Golden Delicious": 4101.5,
+   "Gala": 3614.7,
+   "Red Delicious": 1488.2,
+   "Cripps Pink": 1324.3,
+   "Granny Smith": 1284.3,
+   "Fuji": 1002.1,
+   "Kanzi": 663.2,
+   "Braeburn": 513.0,
+   "envy": 486.4,
+   "Pinova": 369.3,
+   "Morgenduft": 104.7,
+   "Topaz": 79.0,
+   "yello": 75.6,
+   "Roho": 61.9,
+   "Jonagold": 46.2,
+   "Stayman Winesap": 25.6,
+   "Idared": 16.5,
+   "Elstar": 5.0,
+   "Rubens": 4.2,
+   "andere": 2381.0,
+   "Birnen": 42.7,
+   "Gesamt": 17689.4
+  },
+  "2024": {
+   "Golden Delicious": 4011.9,
+   "Gala": 3517.8,
+   "Cripps Pink": 1400.1,
+   "Red Delicious": 1363.5,
+   "Granny Smith": 1324.9,
+   "Fuji": 979.2,
+   "Kanzi": 690.4,
+   "envy": 538.7,
+   "Braeburn": 476.2,
+   "Pinova": 362.7,
+   "Morgenduft": 99.9,
+   "Topaz": 81.1,
+   "yello": 69.1,
+   "Roho": 55.3,
+   "Jonagold": 41.2,
+   "Stayman Winesap": 24.2,
+   "Idared": 13.2,
+   "Elstar": 5.6,
+   "Rubens": 2.5,
+   "andere": 2495.9,
+   "Birnen": 43.3,
+   "Gesamt": 17596.7
+  }
+ },
+ "prices": {
+  "unit": "Eurocent/kg, Tafelware",
+  "years": [
+   2022,
+   2023,
+   2024
+  ],
+  "values": {
+   "Cripps Pink": [
+    98.9,
+    80.8,
+    82.0
+   ],
+   "envy": [
+    68.1,
+    66.6,
+    73.5
+   ],
+   "Kanzi": [
+    64.3,
+    57.0,
+    70.3
+   ],
+   "Granny Smith": [
+    50.9,
+    40.7,
+    68.1
+   ],
+   "Fuji": [
+    57.9,
+    57.3,
+    64.1
+   ],
+   "Gala": [
+    51.4,
+    41.8,
+    60.8
+   ],
+   "Morgenduft": [
+    38.0,
+    38.9,
+    51.5
+   ],
+   "Braeburn": [
+    41.3,
+    38.1,
+    51.4
+   ],
+   "Red Delicious": [
+    40.8,
+    38.2,
+    50.9
+   ],
+   "Golden Delicious": [
+    36.8,
+    48.4,
+    47.4
+   ]
+  }
+ },
+ "exports": {
+  "unit": "t, Drittländer",
+  "years": [
+   2020,
+   2021,
+   2022,
+   2023,
+   2024
+  ],
+  "values": {
+   "Saudi-Arabien": [
+    17816,
+    23731,
+    36850,
+    27617,
+    28525
+   ],
+   "Norwegen": [
+    16541,
+    14766,
+    14281,
+    14231,
+    14697
+   ],
+   "Brasilien": [
+    1869,
+    569,
+    4770,
+    9309,
+    14373
+   ],
+   "Israel": [
+    5615,
+    8906,
+    10071,
+    4706,
+    10012
+   ],
+   "Vereinigte Arabische Emirate": [
+    4576,
+    5146,
+    9208,
+    7815,
+    7726
+   ],
+   "Ägypten": [
+    27027,
+    23540,
+    20455,
+    4054,
+    7579
+   ],
+   "Indien": [
+    8524,
+    23116,
+    26299,
+    14681,
+    6699
+   ],
+   "Libyen": [
+    5806,
+    5630,
+    8392,
+    5577,
+    4701
+   ]
+  },
+  "total": [
+   105551,
+   122376,
+   154371,
+   107521,
+   109824
+  ]
+ }
+}

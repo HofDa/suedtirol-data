@@ -8,7 +8,8 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "import": "node scripts/import.mjs"
+    "import": "node scripts/import.mjs",
+    "import:apples": "node scripts/import-apples.mjs"
   },
   "keywords": [],
   "author": "",

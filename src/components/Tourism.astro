@@ -1,17 +1,13 @@
 ---
-import '@fontsource-variable/fraunces';
-import '@fontsource-variable/inter';
-import '../styles/global.css';
-import { geoMercator, geoPath } from 'd3-geo';
-import municipalGeometry from '../data/municipalities.json';
 import data from '../data/tourism.json';
-import { localeOf, nameOf, pathOf, translator, type Lang } from '../i18n';
+import { localeOf, nameOf, translator, type Lang } from '../i18n';
+import MunicipalMap from './MunicipalMap.astro';
+import StoryPage, { type Step } from './StoryPage.astro';
 
 interface Props { lang: Lang }
 const { lang } = Astro.props;
 const t = translator(lang);
 const name = (id: string) => nameOf(places[id], id, lang);
-const title = t('Südtirol in Zahlen', 'Alto Adige in cifre', 'Südtirol te cifres');
 const locale = localeOf(lang);
 const number = new Intl.NumberFormat(locale);
 const whole = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
@@ -93,17 +89,7 @@ const area = `${line}L${sx(latest)},${B}L${sx(first)},${B}Z`;
 const gridValues = [10e6, 20e6, 30e6, 40e6];
 const trend = { first, latest, L, R, W, values: data.provincial, x: years.map(sx), y: data.provincial.map((v) => (v == null ? null : sy(v))) };
 
-const boundaries = structuredClone(municipalGeometry);
-// d3-geo uses the opposite polygon winding from the WFS GeoJSON.
-for (const feature of boundaries.features) {
-  const geometry = feature.geometry;
-  const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
-  for (const polygon of polygons) for (const ring of polygon) ring.reverse();
-}
-const paths = geoPath(geoMercator().fitExtent([[8, 8], [732, 432]], boundaries));
-
 /* ---------- The story ---------- */
-type Step = { id: string; layer: 'trend' | 'map' | 'race' | 'bars' | 'end'; kicker: string; big?: string; text: string; attrs?: Record<string, string | number> };
 const steps: Step[] = [
   { id: 'start', layer: 'trend', kicker: `${first}`, big: mio(v1950),
     text: t(`Übernachtungen zählte Südtirol im Jahr ${first}. Der Anfang einer Geschichte über 75 Jahre Tourismus.`, `pernottamenti contava l’Alto Adige nel ${first}. L’inizio di una storia lunga 75 anni.`, `pernotamënc â Südtirol tl ann ${first}. Le scomenciamënt de na storia de 75 agn de turism.`),
@@ -148,45 +134,14 @@ const steps: Step[] = [
 const decades = [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020];
 const position = (year: number) => (year - first) / (latest - first);
 ---
-<!doctype html>
-<html lang={lang}>
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="color-scheme" content="light dark" />
-  <meta name="theme-color" content="#f4f2ec" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#0e1512" media="(prefers-color-scheme: dark)" />
-  <meta name="description" content={t('Eine Datengeschichte über 75 Jahre Tourismus in Südtirol.', 'Una storia di dati su 75 anni di turismo in Alto Adige.', 'Na storia de dac sön 75 agn de turism te Südtirol.')} />
-  <title>{title}</title>
-  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-  <link rel="alternate" hreflang="de" href="/" />
-  <link rel="alternate" hreflang="it" href="/it/" />
-  <link rel="alternate" hreflang="lld" href="/lld/" />
-</head>
-<body data-view="story">
-  <header class="site-header">
-    <div class="header-inner">
-      <a class="brand" href={pathOf(lang)}>
-        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 26 12 10l6 9 4-5 8 12Z" /></svg>
-        <span>{title}</span>
-      </a>
-      <div class="views" role="tablist" aria-label={t('Ansicht', 'Vista', 'Vijualisaziun')}>
-        <button type="button" role="tab" data-view="story" aria-selected="true" aria-controls="story">{t('Geschichte', 'Storia', 'Storia')}</button>
-        <button type="button" role="tab" data-view="explore" aria-selected="false" aria-controls="explore">{t('Erkunden', 'Esplora', 'Descurí')}</button>
-      </div>
-      <nav class="lang" aria-label={t('Sprache', 'Lingua', 'Lingaz')}>
-        <a href="/" lang="de" aria-current={lang === 'de' ? 'page' : undefined}>DE</a>
-        <a href="/it/" lang="it" aria-current={lang === 'it' ? 'page' : undefined}>IT</a>
-        <a href="/lld/" lang="lld" title="Ladin" aria-current={lang === 'lld' ? 'page' : undefined}>LAD</a>
-      </nav>
-    </div>
-    <div class="progress" aria-hidden="true">{steps.map(() => <i></i>)}</div>
-  </header>
-
-  <main>
-    <!-- ======== Story ======== -->
-    <section id="story" class="story" role="tabpanel" aria-roledescription={t('Datengeschichte', 'Storia di dati', 'Storia de dac')} aria-label={t('Tourismus in Südtirol', 'Turismo in Alto Adige', 'Turism te Südtirol')}>
-      <div class="stage" id="stage">
+<StoryPage
+  lang={lang}
+  page="tourism"
+  title={t('Tourismus', 'Turismo', 'Turism')}
+  description={t('Eine Datengeschichte über 75 Jahre Tourismus in Südtirol.', 'Una storia di dati su 75 anni di turismo in Alto Adige.', 'Na storia de dac sön 75 agn de turism te Südtirol.')}
+  steps={steps}
+>
+  <Fragment slot="stage">
         <div class="layer layer-trend" aria-hidden="true">
           <svg viewBox={`0 0 ${W} ${H}`} class="trend">
             <defs>
@@ -199,7 +154,7 @@ const position = (year: number) => (year - first) / (latest - first);
             {gridValues.map((value) => (
               <g class="grid">
                 <line x1={L} x2={R} y1={sy(value)} y2={sy(value)} />
-                <text x={L - 8} y={sy(value) + 4}>{whole.format(value / 1e6)} {t('Mio.', 'mln', 'mio.')}</text>
+                <text x={L} y={sy(value) - 6}>{whole.format(value / 1e6)} {t('Mio.', 'mln', 'mio.')}</text>
               </g>
             ))}
             <line class="baseline" x1={L} x2={R} y1={B} y2={B} />
@@ -225,17 +180,7 @@ const position = (year: number) => (year - first) / (latest - first);
         </div>
 
         <div class="layer layer-map" id="story-map-slot">
-          <div class="map-wrap" id="map-wrap">
-            <output class="year-badge" data-year>{latest}</output>
-            <svg id="municipal-map" viewBox="0 0 740 440" role="img" aria-label={t('Karte der Südtiroler Gemeinden', 'Mappa dei comuni dell’Alto Adige', 'Chêrta di comuns de Südtirol')}>
-              {boundaries.features.map((feature) => {
-                const { id } = feature.properties;
-                return <path data-place={id} d={paths(feature)}></path>;
-              })}
-            </svg>
-            <div class="map-labels" id="map-labels" aria-hidden="true"></div>
-            <div id="tooltip" class="tooltip" role="status" hidden></div>
-          </div>
+          <MunicipalMap label={t('Karte der Südtiroler Gemeinden', 'Mappa dei comuni dell’Alto Adige', 'Chêrta di comuns de Südtirol')} badge={latest} />
           <div class="legend" id="legend"></div>
         </div>
 
@@ -263,36 +208,8 @@ const position = (year: number) => (year - first) / (latest - first);
           <svg viewBox={`0 0 ${W} ${H}`} class="trend mini" preserveAspectRatio="none"><path class="area" d={area} /><path class="line" d={line} /></svg>
         </div>
 
-        <button type="button" class="tap tap-prev" aria-hidden="true" tabindex="-1"></button>
-        <button type="button" class="tap tap-next" aria-hidden="true" tabindex="-1"></button>
-      </div>
-
-      <div class="captions" id="captions">
-        <div class="caption-track" aria-live="polite">
-          {steps.map((step, index) => (
-            <article class="step" id={`step-${step.id}`} data-step={step.id} data-layer={step.layer} data-index={index} {...step.attrs}>
-              <p class="kicker">{step.kicker}</p>
-              {step.big && <p class="big">{step.big.replaceAll(' %', '\u00a0%')}</p>}
-              <p class="text">{step.text.replaceAll(' %', '\u00a0%')}</p>
-              {step.layer === 'end' && (
-                <div class="end-actions">
-                  <button type="button" class="primary" data-goto-view="explore">{t('Selbst erkunden', 'Esplora', 'Descurí tö instës')} <span aria-hidden="true">→</span></button>
-                  <button type="button" class="secondary" data-restart>{t('Nochmal ansehen', 'Rivedi', 'Ciaré indô')}</button>
-                </div>
-              )}
-            </article>
-          ))}
-        </div>
-        <div class="step-nav">
-          <button type="button" id="prev" aria-label={t('Zurück', 'Indietro', 'Zoruch')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
-          <span id="step-count" class="step-count">1 / {steps.length}</span>
-          <button type="button" id="next" aria-label={t('Weiter', 'Avanti', 'Inant')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
-        </div>
-      </div>
-    </section>
-
-    <!-- ======== Explore ======== -->
-    <section id="explore" class="explore" role="tabpanel" aria-label={t('Selbst erkunden', 'Esplora', 'Descurí tö instës')} hidden>
+  </Fragment>
+  <Fragment slot="explore">
       <div class="explore-grid">
         <div class="explore-main">
           <div class="explore-controls">
@@ -343,11 +260,8 @@ const position = (year: number) => (year - first) / (latest - first);
           </details>
         </div>
       </div>
-    </section>
-    <noscript><p class="noscript">{t('Für Animationen und Karte ist JavaScript erforderlich.', 'Per animazioni e mappa serve JavaScript.', 'Por les animaziuns y la chêrta ôn debojëgn de JavaScript.')}</p></noscript>
-  </main>
-</body>
-</html>
+  </Fragment>
+</StoryPage>
 
 <script>
   import '../tourism';

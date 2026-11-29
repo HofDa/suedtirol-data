@@ -1,6 +1,12 @@
 # Südtirol in Zahlen
 
-Dreisprachige Astro-Datengeschichte (Deutsch, Italienisch, Ladinisch) zur Tourismusentwicklung in Südtirol: 13 Schritte, durch die man wischt oder tippt, und eine Ansicht zum freien Erkunden. Die Gemeindegrenzen kommen aus dem GeoBrowser-WFS und die Nächtigungen aus der kommunalen ASTAT-Zeitreihe 1950–2025.
+Datengeschichten über Südtirol aus offenen Daten, auf Deutsch, Italienisch und Ladinisch. Jede Geschichte besteht aus Schritten, durch die man wischt oder tippt, und einer Ansicht zum freien Erkunden.
+
+| Seite | DE | IT | LAD |
+| --- | --- | --- | --- |
+| Übersicht | `/` | `/it/` | `/lld/` |
+| Tourismus 1950–2025 | `/tourismus/` | `/it/turismo/` | `/lld/turism/` |
+| Äpfel 2006–2025 | `/aepfel/` | `/it/mele/` | `/lld/pom/` |
 
 ```sh
 npm ci
@@ -8,13 +14,18 @@ npm run dev
 npm run build
 ```
 
-`npm run import` lädt die im Importskript referenzierte ASTAT-Ausgabe und die GeoBrowser-Gemeindegrenzen und erzeugt die Daten in `src/data/`. Alternativ akzeptiert der Befehl lokale XLSX- und GeoJSON-Dateien in dieser Reihenfolge. Die Sprachseiten und Grafiken greifen auf dieselben statischen Daten zu.
+## Daten
+
+- `npm run import` lädt die ASTAT-Tourismuszeitreihe und die GeoBrowser-Gemeindegrenzen nach `src/data/tourism.json` und `src/data/municipalities.json`. Alternativ akzeptiert der Befehl lokale XLSX- und GeoJSON-Dateien in dieser Reihenfolge.
+- `npm run import:apples` lädt über die ISTAT-SDMX-Schnittstelle Apfelfläche und -ernte für Südtirol und Italien sowie die Landwirtschaftszählung 2020 je Gemeinde nach `src/data/apples.json`. Jahre, in denen ISTAT die Vorjahreswerte unverändert wiederholt (derzeit 2020), werden als Lücke gespeichert.
+- `src/data/apple-reports.json` enthält Werte aus PDF-Berichten: Sortenflächen 2009–2024 (Agrar- und Forstbericht, Tätigkeitsberichte des Apfelkonsortiums), Auszahlungspreise 2022–2024 und Exporte in Drittländer 2020–2024. Die Sortenflächen erzeugt `scripts/parse-varieties.py`; das Skript nennt die Quell-PDFs und prüft jedes Jahr gegen die Gesamtfläche der Tabelle.
 
 ## Aufbau
 
-- `src/components/Tourism.astro`: Story-Schritte und Texte; alle Kennzahlen im Text werden beim Build aus den Daten berechnet.
-- `src/tourism.ts`: Bühne (Kurve, Karte, Rangliste, Balken), Wischen und Antippen, Erkunden-Ansicht.
-- `src/i18n.ts`: Sprachhilfen und ladinische Ortsnamen.
-- Direktlinks: `/#crash` öffnet einen Story-Schritt, `/#erkunden-021008` (IT `#esplora-…`, LAD `#descuri-…`) die Erkunden-Ansicht.
+- `src/components/StoryPage.astro`: gemeinsames Gerüst einer Geschichte (Kopfzeile, Fortschritt, Bühne, Texte, Erkunden-Ansicht).
+- `src/story.ts`: Steuerung der Schritte (Tippen, Wischen, Tastatur), Ansichtswechsel und Direktlinks (`#<schritt>`, `#erkunden-<gemeinde>`, IT `#esplora-…`, LAD `#descuri-…`).
+- `src/components/Tourism.astro` + `src/tourism.ts`, `src/components/Apples.astro` + `src/apples.ts`: die beiden Geschichten. Alle Zahlen im Text werden beim Build aus den Daten berechnet.
+- `src/components/MunicipalMap.astro`: Gemeindekarte; `src/components/Hub.astro`: Übersicht.
+- `src/i18n.ts`: Sprachen, Routen und ladinische Ortsnamen.
 
 Die ladinischen Texte (Badiot) sind ein Entwurf und sollten von einer muttersprachlichen Person geprüft werden.

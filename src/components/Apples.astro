@@ -1,0 +1,370 @@
+---
+import apples from '../data/apples.json';
+import reports from '../data/apple-reports.json';
+import tourism from '../data/tourism.json';
+import { localeOf, nameOf, translator, type Lang } from '../i18n';
+import MunicipalMap from './MunicipalMap.astro';
+import StoryPage, { type Step } from './StoryPage.astro';
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const t = translator(lang);
+const locale = localeOf(lang);
+const number = new Intl.NumberFormat(locale);
+const whole = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
+const decimal = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+const places = tourism.places as Record<string, { de: string; it: string }>;
+const name = (id: string) => nameOf(places[id], id, lang);
+const mioT = (tonnes: number) => `${decimal.format(tonnes / 1e6)} ${t('Mio. t', 'mln t', 'mio. t')}`;
+const ha = (value: number) => `${number.format(Math.round(value))} ha`;
+
+/* ---------- Province and Italy (ISTAT) ---------- */
+const years = apples.years;
+const { province, italy } = apples;
+const lastFinal = 2025; // ISTAT figures for the current year are provisional estimates.
+const provisional = years.filter((y) => y > lastFinal);
+const iFinal = years.indexOf(lastFinal);
+const shareHarvest = (province.harvest[iFinal]! / italy.harvest[iFinal]!) * 100;
+const shareArea = (province.area[iFinal]! / italy.area[iFinal]!) * 100;
+const yieldBz = province.harvest[iFinal]! / province.area[iFinal]!;
+const yieldRest = (italy.harvest[iFinal]! - province.harvest[iFinal]!) / (italy.area[iFinal]! - province.area[iFinal]!);
+
+const harvestPoints = years.map((year, i) => ({ year, value: province.harvest[i] })).filter((p) => p.value != null && p.year <= lastFinal) as { year: number; value: number }[];
+const harvestMax = harvestPoints.reduce((a, b) => (b.value > a.value ? b : a));
+const harvestMin = harvestPoints.reduce((a, b) => (b.value < a.value ? b : a));
+const swing = (harvestMin.value / harvestMax.value - 1) * 100;
+const harvestAverage = harvestPoints.reduce((sum, p) => sum + p.value, 0) / harvestPoints.length;
+
+const areaPoints = years.map((year, i) => ({ year, value: province.area[i] })).filter((p) => p.value != null) as { year: number; value: number }[];
+const areaPeak = areaPoints.reduce((a, b) => (b.value > a.value ? b : a));
+const areaLatest = areaPoints.at(-1)!;
+const areaLoss = areaPeak.value - areaLatest.value;
+const footballPitches = areaLoss / 0.714; // 105 m × 68 m
+
+/* ---------- Municipalities (census 2020) ---------- */
+const census = apples.census as Record<string, { fruit: number; vineyard: number; farmland: number; fruitFarms: number }>;
+const byFruit = Object.entries(census).sort((a, b) => b[1].fruit - a[1].fruit);
+const fruitTotal = byFruit.reduce((sum, [, c]) => sum + c.fruit, 0);
+const topTen = byFruit.slice(0, 10);
+const topTenShare = (topTen.reduce((sum, [, c]) => sum + c.fruit, 0) / fruitTotal) * 100;
+const mostlyFruit = byFruit.filter(([, c]) => c.farmland && c.fruit / c.farmland > 0.5).length;
+
+/* ---------- Varieties (Agrar- und Forstbericht, Apfelkonsortium) ---------- */
+const varieties = reports.varieties as Record<string, Record<string, number>>;
+const vYears = Object.keys(varieties).map(Number);
+const share = (year: number, keys: string[]) => (keys.reduce((sum, k) => sum + (varieties[year][k] ?? 0), 0) / varieties[year].Gesamt) * 100;
+const club = ['Kanzi', 'envy', 'yello'];
+const series = [
+  { key: 'golden', label: 'Golden', keys: ['Golden Delicious'] },
+  { key: 'gala', label: 'Gala', keys: ['Gala'] },
+  { key: 'pink', label: 'Pink Lady', keys: ['Cripps Pink'] },
+  { key: 'red', label: 'Red Del.', keys: ['Red Delicious'] },
+  { key: 'granny', label: 'Granny', keys: ['Granny Smith'] },
+  { key: 'club', label: t('Club', 'Club', 'Club'), keys: club },
+  { key: 'fuji', label: 'Fuji', keys: ['Fuji'] },
+];
+const firstV = vYears[0];
+const lastV = vYears.at(-1)!;
+const golden2010 = share(2010, ['Golden Delicious']);
+const goldenLast = share(lastV, ['Golden Delicious']);
+const clubFirst = club.reduce((sum, k) => sum + (varieties[firstV][k] ?? 0), 0);
+const clubLast = club.reduce((sum, k) => sum + (varieties[lastV][k] ?? 0), 0);
+
+const prices = reports.prices.values as Record<string, number[]>;
+const priceIndex = reports.prices.years.length - 1;
+const priceYear = reports.prices.years[priceIndex];
+const priceRows = Object.entries(prices).map(([k, v]) => ({ key: k, label: k === 'Cripps Pink' ? 'Pink Lady' : k, value: v[priceIndex] })).sort((a, b) => b.value - a.value);
+const cheapest = priceRows.at(-1)!;
+const dearest = priceRows[0];
+const priceFormat = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+const exportsData = reports.exports;
+const eIndex = exportsData.years.length - 1;
+const exportYear = exportsData.years[eIndex];
+const exportNames: Record<string, [string, string, string]> = {
+  'Saudi-Arabien': ['Saudi-Arabien', 'Arabia Saudita', 'Arabia Saudita'],
+  Norwegen: ['Norwegen', 'Norvegia', 'Norvegia'],
+  Brasilien: ['Brasilien', 'Brasile', 'Brasil'],
+  Israel: ['Israel', 'Israele', 'Israel'],
+  'Vereinigte Arabische Emirate': ['Ver. Arab. Emirate', 'Emirati Arabi Uniti', 'Emirac Arabics Unis'],
+  Ägypten: ['Ägypten', 'Egitto', 'Egit'],
+  Indien: ['Indien', 'India', 'India'],
+  Libyen: ['Libyen', 'Libia', 'Libia'],
+};
+const exportRows = Object.entries(exportsData.values as Record<string, number[]>)
+  .map(([k, v]) => ({ label: t(...exportNames[k]), value: v[eIndex] }))
+  .sort((a, b) => b.value - a.value);
+const exportTotal = exportsData.total[eIndex];
+
+/* ---------- Chart geometry (built here, animated with CSS) ---------- */
+const W = 640, H = 400, L = 16, R = 624, T = 28, B = 352;
+const band = (R - L) / years.length;
+const bx = (i: number) => L + i * band + band * 0.14;
+const bw = band * 0.72;
+const hMax = 1.3e6;
+const hy = (v: number) => B - (v / hMax) * (B - T);
+const aMax = 20000;
+const ay = (v: number) => B - (v / aMax) * (B - T);
+const yearLabels = years.filter((y) => y % 4 === 2);
+
+const vx = (year: number) => L + ((year - firstV) / (lastV - firstV)) * (R - 150 - L);
+const vMax = 40;
+const vy = (v: number) => B - (v / vMax) * (B - T);
+const lines = series.map((s) => {
+  const points = vYears.map((year) => ({ year, x: vx(year), y: vy(share(year, s.keys)), v: share(year, s.keys) }));
+  return { ...s, points, d: points.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join('') };
+});
+// End labels: keep at least 22 units apart (they are drawn larger on phones).
+const ends = lines.map((l) => ({ key: l.key, y: l.points.at(-1)!.y })).sort((a, b) => a.y - b.y);
+for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 22);
+// If the stack runs below the axis, push it back up from the bottom.
+ends[ends.length - 1].y = Math.min(ends[ends.length - 1].y, B - 30);
+for (let i = ends.length - 2; i >= 0; i--) ends[i].y = Math.min(ends[i].y, ends[i + 1].y - 22);
+const endY = Object.fromEntries(ends.map((e) => [e.key, e.y]));
+
+/* ---------- The story ---------- */
+const steps: Step[] = [
+  { id: 'start', layer: 'italy', kicker: t('Apfelland Südtirol', 'Alto Adige, terra di mele', 'Südtirol, la tera dl pom'), big: `${whole.format(shareHarvest)} %`,
+    text: t(`aller Äpfel Italiens wachsen in Südtirol, auf nur ${whole.format(shareArea)} % der italienischen Apfelfläche (${lastFinal}).`,
+      `di tutte le mele italiane cresce in Alto Adige, su appena il ${whole.format(shareArea)}% della superficie a melo del Paese (${lastFinal}).`,
+      `de döt le pom dl’Italia crësc te Südtirol, sön ma le ${whole.format(shareArea)} % dla superfice da pom taliana (${lastFinal}).`) },
+  { id: 'yield', layer: 'yield', kicker: t('Ertrag', 'Resa', 'Rendimënt'), big: `${whole.format(yieldBz)} t/ha`,
+    text: t(`erntet ein Hektar Apfelwiese in Südtirol im Schnitt. Im übrigen Italien sind es ${whole.format(yieldRest)} Tonnen.`,
+      `per ettaro raccoglie in media un meleto altoatesino. Nel resto d’Italia sono ${whole.format(yieldRest)} tonnellate.`,
+      `vëgn racoltes en media sön n ettar de pomereda te Südtirol. Tl rest dl’Italia él ${whole.format(yieldRest)} tonas.`) },
+  { id: 'where', layer: 'map', kicker: t('Wo die Äpfel wachsen', 'Dove crescono le mele', 'Olà che le pom crësc'), big: `${mostlyFruit} ${t('Gemeinden', 'comuni', 'comuns')}`,
+    text: t(`nutzen mehr als die Hälfte ihrer landwirtschaftlichen Fläche für Obst. Sie liegen im Tal: entlang der Etsch, im Vinschgau und im Unterland.`,
+      `destinano oltre metà della superficie agricola alla frutta. Si trovano a fondovalle: lungo l’Adige, in Val Venosta e nella Bassa Atesina.`,
+      `adora deplü che la metà de süa superfice agricola por le früt. Ai é tl fonz dla val: ladefora l’Adesc, tla Val Venosta y tla Bassa Atesina.`),
+    attrs: { 'data-measure': 'share' } },
+  { id: 'top', layer: 'map', kicker: t('Zehn Gemeinden', 'Dieci comuni', 'Diesc comuns'), big: `${whole.format(topTenShare)} %`,
+    text: t(`der Obstfläche liegen in nur zehn Gemeinden, von ${name(topTen[0][0])} und ${name(topTen[1][0])} bis in den Vinschgau.`,
+      `della superficie a frutta si trova in soli dieci comuni, da ${name(topTen[0][0])} e ${name(topTen[1][0])} fino alla Val Venosta.`,
+      `dla superfice da früt é te ma diesc comuns, da ${name(topTen[0][0])} y ${name(topTen[1][0])} enfin tla Val Venosta.`),
+    attrs: { 'data-measure': 'fruit', 'data-focus': topTen.map(([id]) => id).join(' ') } },
+  { id: 'harvest', layer: 'harvest', kicker: t('Ernte', 'Raccolto', 'Racoiüda'), big: `≈ ${mioT(harvestAverage)}`,
+    text: t(`Äpfel ernten Südtirols Bauern im Schnitt pro Jahr (${harvestPoints[0].year}–${lastFinal}).`,
+      `di mele raccolgono in media ogni anno i contadini altoatesini (${harvestPoints[0].year}–${lastFinal}).`,
+      `de pom racoi i paurs de Südtirol en media vigni ann (${harvestPoints[0].year}–${lastFinal}).`) },
+  { id: 'swing', layer: 'harvest', kicker: t('Schwankungen', 'Oscillazioni', 'Variaziuns'), big: `${whole.format(swing)} %`, tone: 'warm',
+    text: t(`liegen zwischen der größten Ernte ${harvestMax.year} (${mioT(harvestMax.value)}) und der kleinsten ${harvestMin.year} (${mioT(harvestMin.value)}). Frost, Hagel und Schädlinge entscheiden mit.`,
+      `separano il raccolto più grande, nel ${harvestMax.year} (${mioT(harvestMax.value)}), dal più piccolo, nel ${harvestMin.year} (${mioT(harvestMin.value)}). Gelate, grandine e parassiti pesano.`,
+      `é la defrënza danter la racoiüda plü gran tl ${harvestMax.year} (${mioT(harvestMax.value)}) y la plü pitla tl ${harvestMin.year} (${mioT(harvestMin.value)}). Dlacia, tempesta y parasic ti à na pert.`) },
+  { id: 'area', layer: 'area', kicker: t('Weniger Fläche', 'Meno superficie', 'Manco superfice'), big: `−${number.format(Math.round(areaLoss / 10) * 10)} ha`,
+    text: t(`Apfelwiesen seit ${areaPeak.year}, so viel wie rund ${number.format(Math.round(footballPitches / 100) * 100)} Fußballfelder. Laut Apfelkonsortium weichen sie vor allem dem Weinbau.`,
+      `di meleti dal ${areaPeak.year}, quanto circa ${number.format(Math.round(footballPitches / 100) * 100)} campi da calcio. Secondo il Consorzio, lasciano spazio soprattutto alla vite.`,
+      `de pomeredes dal ${areaPeak.year} incà, tan che ${number.format(Math.round(footballPitches / 100) * 100)} ciamps da balú. Aldò dl Consorz fej ai lerch dantadöt ala vigna.`) },
+  { id: 'golden', layer: 'varieties', kicker: 'Golden Delicious', big: `${whole.format(golden2010)} % → ${whole.format(goldenLast)} %`,
+    text: t(`Golden Delicious war lange der Südtiroler Apfel schlechthin. Sein Anteil an der Apfelfläche ist seit 2010 deutlich geschrumpft, bleibt aber der größte.`,
+      `La Golden Delicious è stata a lungo la mela altoatesina per eccellenza. La sua quota di superficie si è ridotta molto dal 2010, ma resta la più grande.`,
+      `La Golden Delicious é stada por lunch le pom de Südtirol por ecelënza. Süa pert dla superfice é sciuda tló dal 2010, mo ala resta la plü gran.`) },
+  { id: 'club', layer: 'varieties', kicker: t('Neue Sorten', 'Nuove varietà', 'Sorts nöies'), big: `${number.format(Math.round(clubFirst))} → ${number.format(Math.round(clubLast))} ha`,
+    text: t(`Clubsorten wie Kanzi, envy und yello werden nur mit Lizenz angebaut. Ihre Fläche hat sich seit ${firstV} mehr als verzehnfacht.`,
+      `Le varietà club come Kanzi, envy e yello si coltivano solo su licenza. Dal ${firstV} la loro superficie è più che decuplicata.`,
+      `Les sorts club sciöche Kanzi, envy y yello vëgn cultivades ma cun liciënza. Dal ${firstV} incà é süa superfice deplü che diesc iades tan gran.`) },
+  { id: 'prices', layer: 'prices', kicker: t(`Preise ${priceYear}`, `Prezzi ${priceYear}`, `Pretsc ${priceYear}`), big: `${priceFormat.format(cheapest.value)} ct/kg`, tone: 'warm',
+    text: t(`bekamen Bauern ${priceYear} für Golden Delicious, so wenig wie für keine andere große Sorte. Für Pink Lady gab es ${priceFormat.format(dearest.value)} Cent.`,
+      `è quanto hanno ricevuto i contadini per la Golden Delicious nel ${priceYear}: meno che per qualsiasi altra varietà principale. Per la Pink Lady ${priceFormat.format(dearest.value)} centesimi.`,
+      `à i paurs ciafé tl ${priceYear} por la Golden Delicious, manco che por vigni atra sort gran. Por la Pink Lady êl ${priceFormat.format(dearest.value)} cënts.`) },
+  { id: 'exports', layer: 'exports', kicker: t('Über die EU hinaus', 'Oltre l’UE', 'Dedora dl’UE'), big: `${number.format(exportTotal)} t`,
+    text: t(`Äpfel gingen ${exportYear} in Länder außerhalb der EU. Größter Abnehmer ist ${exportRows[0].label}.`,
+      `di mele sono andate nel ${exportYear} in Paesi fuori dall’UE. Il primo acquirente è l’${exportRows[0].label}.`,
+      `de pom é jüs tl ${exportYear} te paisc dedora dl’UE. Le cumpradù plü gran é ${exportRows[0].label}.`) },
+  { id: 'end', layer: 'end', kicker: t('Jetzt du', 'Tocca a te', 'Sëgn tö'), big: t('Und deine Gemeinde?', 'E il tuo comune?', 'Y to comun?'),
+    text: t('Sieh nach, wie viel Obst- und Weinbau es in jeder Gemeinde gibt, und lade die Daten als CSV.', 'Scopri quanta frutticoltura e viticoltura c’è in ogni comune e scarica i dati in CSV.', 'Ciara cotan de früt y de vigna che al é te vigni comun y tol jö i dac sciöche CSV.') },
+];
+const list = Object.keys(places).map((id) => [id, name(id)] as const).sort((a, b) => a[1].localeCompare(b[1], lang === 'lld' ? 'de' : lang));
+---
+<StoryPage
+  lang={lang}
+  page="apples"
+  title={t('Äpfel', 'Mele', 'Pom')}
+  description={t('Eine Datengeschichte über den Apfelanbau in Südtirol.', 'Una storia di dati sulla melicoltura in Alto Adige.', 'Na storia de dac sön la cultivaziun dl pom te Südtirol.')}
+  steps={steps}
+>
+  <Fragment slot="stage">
+    <div class="layer layer-italy" aria-hidden="true">
+      <div class="share-rows">
+        {[
+          { label: t('Apfelfläche Italiens', 'Superficie a melo in Italia', 'Superfice da pom dl’Italia'), value: shareArea, total: ha(italy.area[iFinal]!) },
+          { label: t('Apfelernte Italiens', 'Raccolto di mele in Italia', 'Racoiüda de pom dl’Italia'), value: shareHarvest, total: mioT(italy.harvest[iFinal]!) },
+        ].map((row, i) => (
+          <div class="share-row" style={`--w:${row.value / 100};--i:${i}`}>
+            <p class="share-label">{row.label} <span>· {row.total}</span></p>
+            <div class="share-track"><span class="share-bz"><b>{t('Südtirol', 'Alto Adige', 'Südtirol')} {whole.format(row.value)} %</b></span><span class="share-rest">{t('übriges Italien', 'resto d’Italia', 'rest dl’Italia')}</span></div>
+          </div>
+        ))}
+      </div>
+    </div>
+
+    <div class="layer layer-yield" aria-hidden="true">
+      <div class="yield-bars">
+        {[
+          { label: t('Südtirol', 'Alto Adige', 'Südtirol'), value: yieldBz, cls: 'bz' },
+          { label: t('übriges Italien', 'resto d’Italia', 'rest dl’Italia'), value: yieldRest, cls: '' },
+        ].map((row) => (
+          <div class={`yield ${row.cls}`} style={`--h:${row.value / (yieldBz * 1.1)}`}>
+            <strong>{whole.format(row.value)} <small>t/ha</small></strong>
+            <span class="yield-bar"></span>
+            <p>{row.label}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+
+    <div class="layer layer-map" id="story-map-slot">
+      <MunicipalMap label={t('Karte der Südtiroler Gemeinden', 'Mappa dei comuni dell’Alto Adige', 'Chêrta di comuns de Südtirol')} />
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <div class="layer layer-harvest" aria-hidden="true">
+      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg">
+        {[0.4e6, 0.8e6, 1.2e6].map((v) => <g class="grid"><line x1={L} x2={R} y1={hy(v)} y2={hy(v)} /></g>)}
+        <line class="baseline" x1={L} x2={R} y1={B} y2={B} />
+        {years.map((year, i) => {
+          const value = province.harvest[i];
+          const extreme = year === harvestMax.year ? 'max' : year === harvestMin.year ? 'min' : '';
+          if (value == null) return <text class="gap-label" x={bx(i) + bw / 2} y={B - 6}>–</text>;
+          return <rect class={`vbar ${extreme} ${provisional.includes(year) ? 'prov' : ''}`} style={`--i:${i}`} x={bx(i)} width={bw} y={hy(value)} height={B - hy(value)} rx="3" />;
+        })}
+        {yearLabels.map((year) => <text class="xlabel" x={bx(years.indexOf(year)) + bw / 2} y={B + 22}>{year}</text>)}
+        {[0.4e6, 0.8e6, 1.2e6].map((v) => <text class="glabel" x={L} y={hy(v) - 6}>{decimal.format(v / 1e6)} {t('Mio. t', 'mln t', 'mio. t')}</text>)}
+        <line class="avg anno" data-on="harvest" x1={L} x2={R} y1={hy(harvestAverage)} y2={hy(harvestAverage)} />
+        <text class="anno note-avg" data-on="harvest" x={R} y={hy(harvestAverage) - 8} text-anchor="end">⌀ {mioT(harvestAverage)}</text>
+        <g class="anno" data-on="swing">
+          <text x={bx(years.indexOf(harvestMax.year)) + bw / 2} y={hy(harvestMax.value) - 10} text-anchor="middle">{mioT(harvestMax.value)}</text>
+          <text class="warm-text" x={bx(years.indexOf(harvestMin.year)) + bw / 2} y={hy(harvestMin.value) - 10} text-anchor="middle">{mioT(harvestMin.value)}</text>
+        </g>
+        {provisional.map((year) => <text class="note-prov" x={bx(years.indexOf(year)) + bw / 2} y={T + 4} text-anchor="end">{t('vorläufig', 'provvisorio', 'provisori')}</text>)}
+      </svg>
+    </div>
+
+    <div class="layer layer-area" aria-hidden="true">
+      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg">
+        {[5000, 10000, 15000, 20000].map((v) => <g class="grid"><line x1={L} x2={R} y1={ay(v)} y2={ay(v)} /></g>)}
+        <line class="baseline" x1={L} x2={R} y1={B} y2={B} />
+        {years.map((year, i) => {
+          const value = province.area[i];
+          if (value == null) return <text class="gap-label" x={bx(i) + bw / 2} y={B - 6}>–</text>;
+          const cls = year === areaPeak.year ? 'max' : year === areaLatest.year ? 'min' : '';
+          return <rect class={`vbar ${cls} ${provisional.includes(year) ? 'prov' : ''}`} style={`--i:${i}`} x={bx(i)} width={bw} y={ay(value)} height={B - ay(value)} rx="3" />;
+        })}
+        {yearLabels.map((year) => <text class="xlabel" x={bx(years.indexOf(year)) + bw / 2} y={B + 22}>{year}</text>)}
+        {[5000, 10000, 15000, 20000].map((v) => <text class="glabel" x={L} y={ay(v) - 6}>{number.format(v)} ha</text>)}
+        <g class="anno on-area" data-on="area">
+          <text x={bx(years.indexOf(areaPeak.year)) + bw / 2} y={ay(areaPeak.value) - 10} text-anchor="middle">{ha(areaPeak.value)}</text>
+          <text class="warm-text" x={bx(years.indexOf(areaLatest.year)) + bw / 2} y={ay(areaLatest.value) - 10} text-anchor="end">{ha(areaLatest.value)}</text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="layer layer-varieties" aria-hidden="true">
+      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg varieties">
+        {[10, 20, 30, 40].map((v) => (
+          <g class="grid"><line x1={L} x2={R - 150} y1={vy(v)} y2={vy(v)} /><text x={L} y={vy(v) - 6}>{v} %</text></g>
+        ))}
+        <line class="baseline" x1={L} x2={R - 150} y1={B} y2={B} />
+        {[firstV, 2014, 2019, lastV].map((year) => <text class="xlabel" x={vx(year)} y={B + 22} text-anchor={year === lastV ? 'end' : undefined}>{year}</text>)}
+        <text class="note-gap" x={(vx(2019) + vx(2022)) / 2} y={vy(36)} text-anchor="middle">{t('keine Daten', 'nessun dato', 'degügn dac')}</text>
+        {lines.map((l) => (
+          <g class={`series ${l.key}`}>
+            <path d={l.d} pathLength="1" />
+            {l.points.map((p) => <circle cx={p.x} cy={p.y} r="3" />)}
+            <text x={R - 142} y={endY[l.key] + 4}>{l.label} <tspan>{whole.format(l.points.at(-1)!.v)} %</tspan></text>
+          </g>
+        ))}
+      </svg>
+    </div>
+
+    <div class="layer layer-prices" aria-hidden="true">
+      <p class="layer-title">{t(`Auszahlungspreis ${priceYear}, Cent je kg Tafelobst`, `Prezzo liquidato ${priceYear}, centesimi al kg`, `Prisc paié ${priceYear}, cënts al kg`)}</p>
+      <div class="hbars">
+        {priceRows.map((row, i) => (
+          <div class={`hbar-row ${row.key === 'Golden Delicious' ? 'hl-warm' : ''} ${i === 0 ? 'hl' : ''}`} style={`--w:${row.value / dearest.value};--i:${i}`}>
+            <span class="hbar-name">{row.label}</span>
+            <span class="hbar-track"><i></i></span>
+            <span class="hbar-value">{priceFormat.format(row.value)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+
+    <div class="layer layer-exports" aria-hidden="true">
+      <p class="layer-title">{t(`Apfelexporte in Drittländer ${exportYear}, Tonnen`, `Export di mele verso Paesi terzi ${exportYear}, tonnellate`, `Esportaziun de pom te paisc terzi ${exportYear}, tonas`)}</p>
+      <div class="hbars">
+        {exportRows.map((row, i) => (
+          <div class={`hbar-row ${i === 0 ? 'hl' : ''}`} style={`--w:${row.value / exportRows[0].value};--i:${i}`}>
+            <span class="hbar-name">{row.label}</span>
+            <span class="hbar-track"><i></i></span>
+            <span class="hbar-value">{number.format(row.value)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+
+    <div class="layer layer-end" aria-hidden="true">
+      <svg viewBox="0 0 200 200" class="apple-art">
+        <path class="apple-body" d="M100 58c-14-12-46-16-62 8-18 27-6 74 18 98 14 14 28 16 44 8 16 8 30 6 44-8 24-24 36-71 18-98-16-24-48-20-62-8Z" pathLength="1" />
+        <path class="apple-stem" d="M100 58c0-16 4-28 14-38" pathLength="1" />
+        <path class="apple-leaf" d="M106 40c10-16 30-20 44-14-6 16-26 22-44 14Z" pathLength="1" />
+      </svg>
+    </div>
+  </Fragment>
+
+  <Fragment slot="explore">
+    <div class="explore-grid">
+      <div class="explore-main">
+        <div class="explore-controls">
+          <div class="select-row">
+            <label class="sr-only" for="municipality">{t('Gemeinde', 'Comune', 'Comun')}</label>
+            <select id="municipality">
+              <option value="">{t('Südtirol insgesamt', 'Totale Alto Adige', 'Döt Südtirol')}</option>
+              {list.map(([id, label]) => <option value={id}>{label}</option>)}
+            </select>
+            <button id="reset" class="ghost" type="button" hidden aria-label={t('Auswahl zurücksetzen', 'Annulla selezione', 'Anulé la scelta')}>×</button>
+          </div>
+          <div class="segmented three" role="radiogroup" aria-label={t('Darstellung', 'Visualizzazione', 'Rapresentaziun')}>
+            <label><input type="radio" name="measure" value="share" checked /><span>{t('Anteil Obst', 'Quota frutta', 'Pert früt')}</span></label>
+            <label><input type="radio" name="measure" value="fruit" /><span>{t('Obst ha', 'Frutta ha', 'Früt ha')}</span></label>
+            <label><input type="radio" name="measure" value="vineyard" /><span>{t('Wein ha', 'Vite ha', 'Vigna ha')}</span></label>
+          </div>
+        </div>
+        <div class="explore-map" id="explore-map-slot"></div>
+      </div>
+      <div class="detail">
+        <div class="detail-summary" aria-live="polite">
+          <p id="detail-name" class="muted">{t('Südtirol insgesamt', 'Totale Alto Adige', 'Döt Südtirol')} · 2020</p>
+          <strong id="detail-fruit">{ha(fruitTotal)}</strong>
+          <p class="muted small-label">{t('Obstfläche', 'Superficie a frutta', 'Superfice da früt')}</p>
+          <div class="chips"><span id="detail-share" class="chip"></span><span id="detail-rank" class="chip neutral"></span></div>
+        </div>
+        <dl class="facts-list">
+          <div><dt>{t('Obstbetriebe', 'Aziende frutticole', 'Aziendes da früt')}</dt><dd id="detail-farms"></dd></div>
+          <div><dt>{t('Weinbaufläche', 'Superficie a vite', 'Superfice da vigna')}</dt><dd id="detail-vineyard"></dd></div>
+          <div><dt>{t('Landwirtschaftliche Fläche', 'Superficie agricola utilizzata', 'Superfice agricola adorada')}</dt><dd id="detail-farmland"></dd></div>
+        </dl>
+        <a id="download" class="link-button" download="obstbau-gemeinden-2020.csv">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16" /></svg>
+          {t('Gemeindedaten als CSV', 'Dati comunali in CSV', 'Dac di comuns sciöche CSV')}
+        </a>
+        <details class="sources">
+          <summary>{t('Quellen und Methode', 'Fonti e metodo', 'Fontanes y metoda')}</summary>
+          <p>{t(
+            `Fläche und Ernte: ISTAT, Anbau und Produktion nach Provinzen (Äpfel), ${years[0]}–${years.at(-1)}; die Werte für ${provisional.join(', ')} sind vorläufig. Für ${apples.carriedOver.join(', ')} wiederholt ISTAT die Vorjahreswerte unverändert, deshalb wird das Jahr als Lücke gezeigt; für 2015 fehlen Werte. Gemeinden: ISTAT, Landwirtschaftszählung 2020; „Obst“ umfasst alle Obstanlagen, in Südtirol fast ausschließlich Äpfel. Sorten: Agrar- und Forstbericht der Provinz Bozen (2009–2019) und Tätigkeitsberichte des Südtiroler Apfelkonsortiums (2022–2024); für 2011, 2012, 2020 und 2021 lagen keine Tabellen vor. Clubsorten: Kanzi, envy und yello. Preise: Raiffeisenverband Südtirol. Exporte: Agrar- und Forstbericht 2024.`,
+            `Superficie e raccolto: ISTAT, coltivazioni per provincia (mele), ${years[0]}–${years.at(-1)}; i valori del ${provisional.join(', ')} sono provvisori. Per il ${apples.carriedOver.join(', ')} ISTAT ripete i valori dell’anno precedente, perciò l’anno è mostrato come lacuna; per il 2015 mancano i dati. Comuni: ISTAT, Censimento dell’agricoltura 2020; la «frutta» comprende tutti i frutteti, in Alto Adige quasi esclusivamente meli. Varietà: Relazione agraria e forestale della Provincia di Bolzano (2009–2019) e relazioni del Consorzio Mela Alto Adige (2022–2024); per 2011, 2012, 2020 e 2021 non erano disponibili tabelle. Varietà club: Kanzi, envy e yello. Prezzi: Federazione Raiffeisen. Export: Relazione agraria e forestale 2024.`,
+            `Superfice y racoiüda: ISTAT, cultivaziuns por provinzia (pom), ${years[0]}–${years.at(-1)}; i valurs dl ${provisional.join(', ')} é provisori. Por le ${apples.carriedOver.join(', ')} ripet l’ISTAT i valurs dl ann dant, porchël vëgnel mostré sciöche lacuna; por le 2015 mancia i dac. Comuns: ISTAT, conta dl’agricoltura 2020; «früt» tol ite dötes les pomeredes, te Südtirol scemia ma pom. Sorts: Relaziun agrara y forestala dla Provinzia de Balsan (2009–2019) y relaziuns dl Consorz dl Pom de Südtirol (2022–2024); por le 2011, 2012, 2020 y 2021 n’êl degönes tabeles. Sorts club: Kanzi, envy y yello. Pretsc: Lia Raiffeisen. Esportaziun: Relaziun agrara y forestala 2024.`,
+          )}</p>
+          <ul>
+            <li><a href="https://esploradati.istat.it/databrowser/">ISTAT · {t('Agrarstatistik und Landwirtschaftszählung 2020', 'Statistiche agricole e Censimento 2020', 'Statistiches agrares y conta 2020')}</a></li>
+            <li><a href="https://www.zobodat.at/pdf/Agrar-Forstbericht-Bozen_2019_0001-0206.pdf">{t('Agrar- und Forstbericht der Provinz Bozen', 'Relazione agraria e forestale', 'Relaziun agrara y forestala')}</a></li>
+            <li><a href="https://www.apfelwelt.it/smartedit/documents/content/sub/_published/suedtirolerapfelkonsortium_taetigkeitsbericht_20242025.pdf">{t('Südtiroler Apfelkonsortium, Tätigkeitsbericht 2024/25', 'Consorzio Mela Alto Adige, relazione 2024/25', 'Consorz dl Pom de Südtirol, relaziun 2024/25')}</a></li>
+          </ul>
+        </details>
+      </div>
+    </div>
+  </Fragment>
+</StoryPage>
+
+<script>
+  import '../apples';
+</script>

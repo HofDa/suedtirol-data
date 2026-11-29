@@ -1,0 +1,25 @@
+---
+// The 116 municipalities as an SVG map. Fills are set at runtime by each story.
+import { geoMercator, geoPath } from 'd3-geo';
+import municipalGeometry from '../data/municipalities.json';
+
+interface Props { label: string; badge?: string | number }
+const { label, badge } = Astro.props;
+
+const boundaries = structuredClone(municipalGeometry);
+// d3-geo uses the opposite polygon winding from the WFS GeoJSON.
+for (const feature of boundaries.features) {
+  const geometry = feature.geometry;
+  const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
+  for (const polygon of polygons) for (const ring of polygon) ring.reverse();
+}
+const paths = geoPath(geoMercator().fitExtent([[8, 8], [732, 432]], boundaries));
+---
+<div class="map-wrap" id="map-wrap">
+  {badge != null && <output class="year-badge" data-year>{badge}</output>}
+  <svg id="municipal-map" viewBox="0 0 740 440" role="img" aria-label={label}>
+    {boundaries.features.map((feature) => <path data-place={feature.properties.id} d={paths(feature)}></path>)}
+  </svg>
+  <div class="map-labels" id="map-labels" aria-hidden="true"></div>
+  <div id="tooltip" class="tooltip" role="status" hidden></div>
+</div>

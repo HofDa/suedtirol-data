@@ -1,12 +1,10 @@
 import * as Plot from '@observablehq/plot';
 import data from './data/tourism.json';
 import { langOf, localeOf, nameOf, translator } from './i18n';
+import { createStory } from './story';
 
 type Place = { de: string; it: string; nights: (number | null)[] };
 type Mode = 'nights' | 'change';
-type View = 'story' | 'explore';
-
-document.documentElement.classList.add('js');
 
 const lang = langOf(document.documentElement.lang);
 const t = translator(lang);
@@ -29,8 +27,6 @@ const $ = <T extends Element>(selector: string) => document.querySelector<T>(sel
 const $$ = <T extends Element>(selector: string) => [...document.querySelectorAll<T>(selector)];
 
 const state = {
-  view: 'story' as View,
-  step: 0,
   year: max,
   selected: '',
   mode: 'nights' as Mode,
@@ -147,7 +143,7 @@ function renderMapLabels(withValue: boolean) {
 
 for (const path of mapPaths) {
   path.addEventListener('pointermove', (event) => {
-    if (state.view !== 'explore' || event.pointerType === 'touch') return;
+    if (story.state.view !== 'explore' || event.pointerType === 'touch') return;
     const id = path.dataset.place!;
     const index = indexOf(state.year);
     const nights = places[id].nights[index];
@@ -163,7 +159,7 @@ for (const path of mapPaths) {
   });
   path.addEventListener('pointerleave', () => { tooltip.hidden = true; });
   path.addEventListener('click', () => {
-    if (state.view === 'explore') setSelected(path.dataset.place!);
+    if (story.state.view === 'explore') setSelected(path.dataset.place!);
   });
 }
 
@@ -217,7 +213,7 @@ function setYear(year: number) {
   for (const output of yearOutputs) output.value = String(state.year);
   renderMap();
   renderRace();
-  if (state.view === 'explore') renderDetail(false);
+  if (story.state.view === 'explore') renderDetail(false);
 }
 
 function stop() {
@@ -242,13 +238,6 @@ function animateYears(from: number, speed: number) {
 
 /* =================== Story =================== */
 
-const story = $<HTMLElement>('#story');
-const stage = $<HTMLElement>('#stage');
-const steps = $$<HTMLElement>('.step');
-const progress = $$<HTMLElement>('.progress i');
-const stepCount = $<HTMLElement>('#step-count');
-const prevButton = $<HTMLButtonElement>('#prev');
-const nextButton = $<HTMLButtonElement>('#next');
 const trend = JSON.parse($('#trend-data').textContent!) as { W: number; values: (number | null)[]; x: number[]; y: (number | null)[] };
 const revealRect = $<SVGRectElement>('#reveal-rect');
 const head = $<SVGGElement>('#trend-head');
@@ -298,26 +287,8 @@ function showTrend(to: number, stepId: string) {
   trendFrame = requestAnimationFrame(tick);
 }
 
-function goToStep(target: number, { instant = false } = {}) {
-  const index = Math.max(0, Math.min(steps.length - 1, target));
-  story.dataset.direction = index >= state.step ? 'forward' : 'back';
-  state.step = index;
-  const step = steps[index];
+function onStep(step: HTMLElement) {
   const { layer, step: id } = step.dataset as { layer: string; step: string };
-
-  steps.forEach((element, i) => {
-    element.classList.toggle('active', i === index);
-    element.classList.toggle('past', i < index);
-    element.inert = i !== index;
-  });
-  progress.forEach((bar, i) => bar.classList.toggle('done', i <= index));
-  stepCount.textContent = `${index + 1} / ${steps.length}`;
-  prevButton.disabled = index === 0;
-  nextButton.disabled = index === steps.length - 1;
-  stage.dataset.layer = layer;
-  stage.dataset.tone = step.dataset.tone ?? '';
-  if (!instant) history.replaceState(null, '', `${location.pathname}${index ? `#${id}` : ''}`);
-
   stop();
   state.focus = new Set((step.dataset.focus ?? '').split(' ').filter(Boolean));
   mapLabels.replaceChildren();
@@ -336,58 +307,6 @@ function goToStep(target: number, { instant = false } = {}) {
     requestAnimationFrame(() => requestAnimationFrame(() => bars.classList.add('in')));
   }
 }
-
-const next = () => goToStep(state.step + 1);
-const prev = () => goToStep(state.step - 1);
-prevButton.addEventListener('click', prev);
-nextButton.addEventListener('click', next);
-
-// Tap zones on the stage behave like stories: left third back, the rest forward.
-// Touch taps and swipes are read from pointer events; clicks only serve mouse and keyboard.
-let lastTouch = 0;
-$('.tap-prev').addEventListener('click', () => { if (performance.now() - lastTouch > 800) prev(); });
-$('.tap-next').addEventListener('click', () => { if (performance.now() - lastTouch > 800) next(); });
-
-let startX = 0;
-let startY = 0;
-let tracking = false;
-story.addEventListener('pointerdown', (event) => {
-  if (event.pointerType === 'mouse') return;
-  tracking = true;
-  startX = event.clientX;
-  startY = event.clientY;
-});
-story.addEventListener('pointerup', (event) => {
-  if (!tracking) return;
-  tracking = false;
-  lastTouch = performance.now();
-  const dx = event.clientX - startX;
-  const dy = event.clientY - startY;
-  if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) {
-    if (dx < 0) next();
-    else prev();
-    return;
-  }
-  const zone = (event.target as Element).closest('.tap');
-  if (zone && Math.abs(dx) < 12 && Math.abs(dy) < 12) {
-    if (zone.classList.contains('tap-prev')) prev();
-    else next();
-  }
-});
-story.addEventListener('pointercancel', () => { tracking = false; });
-
-document.addEventListener('keydown', (event) => {
-  if (state.view !== 'story' || event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
-  if (event.key === 'ArrowRight' || event.key === 'PageDown') {
-    event.preventDefault();
-    next();
-  } else if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
-    event.preventDefault();
-    prev();
-  }
-});
-
-$('[data-restart]').addEventListener('click', () => goToStep(0));
 
 /* =================== Explore =================== */
 
@@ -452,15 +371,13 @@ function renderDetail(updateDownload: boolean) {
   }
 }
 
-const exploreKey = t('erkunden', 'esplora', 'descuri');
-const exploreHash = () => `#${exploreKey}${state.selected ? `-${state.selected}` : ''}`;
 
 function setSelected(id: string) {
   state.selected = id;
   select.value = id;
   renderMap();
   renderDetail(true);
-  history.replaceState(null, '', `${location.pathname}${exploreHash()}`);
+  story.setExploreParam(id);
 }
 
 select.addEventListener('change', () => setSelected(select.value));
@@ -487,68 +404,41 @@ for (const radio of $$<HTMLInputElement>('input[name="mode"]')) {
 
 /* =================== Views =================== */
 
-const explore = $<HTMLElement>('#explore');
 const storySlot = $<HTMLElement>('#story-map-slot');
 const exploreSlot = $<HTMLElement>('#explore-map-slot');
-const viewTabs = $$<HTMLButtonElement>('[role=tab][data-view]');
 
-function setView(view: View, { updateUrl = true } = {}) {
-  state.view = view;
-  document.body.dataset.view = view;
-  story.hidden = view !== 'story';
-  explore.hidden = view !== 'explore';
-  for (const tab of viewTabs) tab.setAttribute('aria-selected', String(tab.dataset.view === view));
-  stop();
-  tooltip.hidden = true;
-  if (view === 'explore') {
+const story = createStory({
+  exploreKey: t('erkunden', 'esplora', 'descuri'),
+  onStep,
+  onExplore(param) {
+    stop();
+    tooltip.hidden = true;
     exploreSlot.append(mapWrap, legend);
     state.focus.clear();
     mapLabels.replaceChildren();
     state.mode = $<HTMLInputElement>('input[name="mode"]:checked').value as Mode;
+    if (param) select.value = places[param] ? param : '';
     state.selected = select.value;
     renderLegend();
     setYear(state.year);
     renderDetail(true);
-    if (updateUrl) history.replaceState(null, '', `${location.pathname}${exploreHash()}`);
-  } else {
+  },
+  onStory() {
+    stop();
+    tooltip.hidden = true;
     storySlot.append(mapWrap, legend);
-    goToStep(state.step);
-  }
-}
-for (const tab of viewTabs) tab.addEventListener('click', () => setView(tab.dataset.view as View));
-$('[data-goto-view="explore"]').addEventListener('click', () => setView('explore'));
-
-/* =================== Boot =================== */
-
+  },
+});
 renderLegend();
-function applyHash() {
-  const hash = decodeURIComponent(location.hash.slice(1));
-  if (hash.startsWith(exploreKey)) {
-    const id = hash.slice(exploreKey.length + 1);
-    select.value = places[id] ? id : '';
-    if (state.view === 'story') goToStep(steps.length - 1, { instant: true });
-    setView('explore', { updateUrl: false });
-    if (state.selected !== select.value) setSelected(select.value);
-  } else {
-    const index = steps.findIndex((step) => step.dataset.step === hash);
-    if (state.view === 'explore') {
-      state.step = Math.max(0, index);
-      setView('story');
-    } else {
-      goToStep(index > 0 ? index : 0, { instant: true });
-    }
-  }
-}
-applyHash();
-window.addEventListener('hashchange', applyHash);
+story.start();
 
 let lastWidth = document.body.clientWidth;
 new ResizeObserver(() => {
   if (document.body.clientWidth === lastWidth) return;
   lastWidth = document.body.clientWidth;
-  if (state.view === 'explore') renderDetail(false);
+  if (story.state.view === 'explore') renderDetail(false);
   else if (state.focus.size) renderMapLabels(state.focus.size === 1);
 }).observe(document.body);
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-  if (state.view === 'explore') renderDetail(false);
+  if (story.state.view === 'explore') renderDetail(false);
 });
