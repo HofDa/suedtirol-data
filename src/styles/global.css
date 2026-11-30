@@ -606,3 +606,6 @@ body.hub { min-height: 100dvh; }
   @keyframes trace-preview { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
   @keyframes lift-bars { from { transform: scaleY(.68); } }
 }
+
+.step-nav #music { display: inline-flex; align-items: center; gap: 6px; width: auto; padding-inline: 12px; order: 2; border-radius: 999px; font-size: .8125rem; font-weight: 650; }
+.step-nav #music[aria-pressed='true'] { background: var(--ui-action); border-color: var(--ui-action); color: var(--ui-action-ink); }

@@ -1,3 +1,4 @@
+import { createSoundtrack } from './soundtrack';
 // Shared story engine: step navigation (buttons, taps, swipes, keys), progress, the
 // story/explore views and deep links (#<step-id>, #<exploreKey>[-<param>]).
 export type View = 'story' | 'explore';
@@ -23,6 +24,7 @@ export function createStory(options: Options) {
   const stage = $<HTMLElement>('#stage');
   const steps = $$<HTMLElement>('.step');
   const progress = $$<HTMLElement>('.progress i');
+  const music = createSoundtrack($<HTMLButtonElement>('#music'), document.body.dataset.page!);
   const stepCount = $<HTMLElement>('#step-count');
   const prevButton = $<HTMLButtonElement>('#prev');
   const nextButton = $<HTMLButtonElement>('#next');
@@ -53,6 +55,7 @@ export function createStory(options: Options) {
     }
     if (!instant) history.replaceState(null, '', `${location.pathname}${location.search}${index ? `#${step.dataset.step}` : ''}`);
     options.onStep(step);
+    music.step(step.dataset.step!);
   }
 
   function setExploreParam(param: string) {
@@ -61,6 +64,7 @@ export function createStory(options: Options) {
 
   function setView(view: View, { param = '', updateUrl = true } = {}) {
     state.view = view;
+    music.view(view === 'story');
     document.body.dataset.view = view;
     story.hidden = view !== 'story';
     explore.hidden = view !== 'explore';

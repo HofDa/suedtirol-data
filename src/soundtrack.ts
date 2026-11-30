@@ -1,0 +1,97 @@
+// Each scene selects a motif. Offsets are semitones above each story's tonic.
+const motifs = {
+  opening: [0, 7, 12, 4], lift: [0, 4, 7, 12, 16], hover: [7, 12, 7],
+  shade: [12, 7, 3, 0], pulse: [0, 7, 4, 7, 12, 7], close: [7, 4, 0],
+  flutter: [12, 19, 16, 24, 19, 16], meadow: [4, 7, 14, 12], wood: [7, 3, 0, 7],
+};
+type Motif = keyof typeof motifs;
+type Score = { root: number; beat: number; voice: OscillatorType; scenes: Record<string, Motif> };
+const scores: Record<string, Score> = {
+  butterflies: { root: 72, beat: .28, voice: 'sine', scenes: {
+    inventar: 'flutter', wiese: 'meadow', wald: 'wood', methode: 'close',
+  } },
+  tourism: { root: 62, beat: .34, voice: 'sine', scenes: {
+    start: 'opening', boom: 'lift', plateau: 'hover', growth: 'lift', crash: 'shade',
+    record: 'lift', spread: 'meadow', red: 'shade', few: 'hover', leader: 'opening',
+    race: 'pulse', risers: 'lift', end: 'close',
+  } },
+  apples: { root: 65, beat: .32, voice: 'triangle', scenes: {
+    start: 'opening', yield: 'lift', where: 'meadow', top: 'pulse', harvest: 'opening',
+    swing: 'pulse', area: 'shade', golden: 'hover', club: 'lift', prices: 'pulse',
+    payout: 'hover', revenue: 'lift', growers: 'meadow', exports: 'pulse', end: 'close',
+  } },
+};
+
+export function createSoundtrack(button: HTMLButtonElement, page: string) {
+  const score = scores[page];
+  let context: AudioContext | undefined;
+  let bus: GainNode | undefined;
+  let repeat: number | undefined;
+  let scene = '';
+  let wanted = false;
+  let inStory = true;
+  button.hidden = !score || !window.AudioContext;
+
+  function fadeOut() {
+    window.clearTimeout(repeat);
+    if (!bus || !context) return;
+    const previous = bus;
+    previous.gain.setTargetAtTime(0, context.currentTime, .012);
+    window.setTimeout(() => previous.disconnect(), 90);
+    bus = undefined;
+  }
+
+  function sync() {
+    fadeOut();
+    const audio = context;
+    if (!audio || audio.state !== 'running' || !wanted || !inStory || document.hidden || !scene) return;
+    const output = audio.createGain();
+    output.gain.value = .14;
+    output.connect(audio.destination);
+    bus = output;
+    const motif = score.scenes[scene] ?? 'opening';
+    const notes = motifs[motif];
+    function tone(midi: number, start: number, duration: number, level: number) {
+      const oscillator = audio!.createOscillator();
+      const envelope = audio!.createGain();
+      oscillator.type = score.voice;
+      oscillator.frequency.value = 440 * 2 ** ((midi - 69) / 12);
+      envelope.gain.setValueAtTime(.0001, start);
+      envelope.gain.exponentialRampToValueAtTime(level, start + .025);
+      envelope.gain.exponentialRampToValueAtTime(.0001, start + duration);
+      oscillator.connect(envelope).connect(output);
+      oscillator.start(start);
+      oscillator.stop(start + duration);
+      oscillator.onended = () => { oscillator.disconnect(); envelope.disconnect(); };
+    }
+    function phrase() {
+      const start = audio!.currentTime + .025;
+      tone(score.root - 12, start, score.beat * 5, .33);
+      notes.forEach((note, index) => tone(score.root + note, start + index * score.beat, score.beat * 2, .48));
+      if (motif !== 'close') repeat = window.setTimeout(phrase, score.beat * 8000);
+    }
+    phrase();
+  }
+
+  button.addEventListener('click', async () => {
+    wanted = !wanted;
+    button.setAttribute('aria-pressed', String(wanted));
+    if (!wanted) { fadeOut(); return; }
+    try {
+      context ??= new AudioContext();
+      await context.resume();
+      sync();
+    } catch {
+      wanted = false;
+      button.setAttribute('aria-pressed', 'false');
+      fadeOut();
+    }
+  });
+  document.addEventListener('visibilitychange', sync);
+  window.addEventListener('pagehide', fadeOut);
+  window.addEventListener('pageshow', sync);
+  return {
+    step(id: string) { if (scene !== id) { scene = id; sync(); } },
+    view(active: boolean) { if (inStory !== active) { inStory = active; sync(); } },
+  };
+}
