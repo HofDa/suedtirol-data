@@ -524,3 +524,85 @@ body.hub { min-height: 100dvh; }
 .next-story span:first-child { grid-column: 1; font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
 .next-story strong { grid-column: 1; font-weight: 650; }
 .next-story span:last-child { grid-column: 2; grid-row: 1 / 3; font-size: 1.25rem; color: var(--accent); }
+
+/* Editorial colours frame the data; the legend controls the chart colours. */
+:root {
+  --poster: #3527a3;
+  --poster-ink: #fffaf1;
+  --lime: #dfff48;
+  --coral: #ff967f;
+  --ui-action: #4832b9;
+  --ui-action-ink: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --poster: #302178;
+    --ui-action: #c1afff;
+    --ui-action-ink: #221645;
+  }
+}
+.hub-hero {
+  isolation: isolate;
+  overflow: hidden;
+  padding: clamp(20px, 4vw, 56px);
+  border-radius: 22px;
+  background: var(--poster);
+  color: var(--poster-ink);
+}
+.hub-hero::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background-image: radial-gradient(circle, #fff4 1px, transparent 1.5px);
+  background-size: 17px 17px;
+  mask-image: linear-gradient(115deg, transparent 32%, black);
+}
+.hub-hero h1 { font-weight: 840; font-optical-sizing: auto; }
+.hub-hero .lead { color: var(--poster-ink); }
+.hub-hero .kicker { color: var(--lime); }
+.hub-outline { width: min(60%, 340px); }
+.hub-outline .map-shadow { fill: #191055; stroke: #191055; fill-opacity: 1; animation: none; stroke-dasharray: none; }
+.hub-outline .map-face { fill: var(--lime); fill-opacity: 1; stroke: #181232; stroke-width: 2; stroke-dashoffset: 0; animation: none; }
+.hub-ticker { border: 0; border-left: 6px solid var(--coral); border-radius: 2px 12px 12px 2px; background: #211864; color: white; box-shadow: none; }
+.tick strong { color: var(--lime); }
+.tick span, .tick em { color: var(--poster-ink); }
+.hub-start { background: var(--lime); color: #21154c; }
+.hub-hero :focus-visible { outline-color: white; }
+.hub-preview.line { background: #dfff48; }
+.hub-preview.bars { background: #ff967f; }
+.hub-preview .spark-line { stroke: #28205d; stroke-width: 3.5; }
+.hub-preview .spark-area { fill: #4031aa; opacity: .21; }
+.hub-preview .spark-bars { stroke: #562341; }
+.hub-number { color: #322749; }
+.hub-go, .views button[aria-selected='true'], .lang a[aria-current],
+.step-nav button:last-child:not(:disabled), .primary:not(.hub-start) {
+  background: var(--ui-action); color: var(--ui-action-ink);
+}
+.progress i { height: 5px; }
+.progress i::after { background: var(--ui-action); }
+.big { font-weight: 760; color: var(--ui-action); }
+.step .kicker { color: var(--ui-action); }
+@media (min-width: 760px) {
+  .hub-outline { width: 100%; max-height: 250px; }
+}
+@media (max-width: 759px) {
+  .hub-outline { width: 46%; margin-bottom: -12px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hub-outline .map-face { transform-box: fill-box; transform-origin: center; animation: map-print .8s cubic-bezier(.16,.85,.2,1) both; }
+  .hub-hero-copy { animation: editorial-rise .55s cubic-bezier(.2,.8,.2,1) both; }
+  .hub-hero .hub-start { animation: editorial-rise .5s .14s backwards; }
+  .tick { animation: editorial-rise .38s cubic-bezier(.18,.86,.25,1); }
+  .hub-card:is(:hover,:focus-visible) .spark-line { stroke-dasharray: 1; animation: trace-preview .65s ease-out; }
+  .hub-card:is(:hover,:focus-visible) .spark-bars { transform-box: fill-box; transform-origin: bottom; animation: lift-bars .48s cubic-bezier(.2,.85,.2,1); }
+  .step.active .big { animation: headline-in .42s cubic-bezier(.16,.88,.22,1) both; }
+  .story[data-direction='back'] { --entry-offset: -18px; }
+  .layer { transition-duration: .28s, .34s, 0s; }
+  .layer.active { transition-duration: .32s, .42s, 0s; }
+  @keyframes map-print { from { opacity: .1; transform: translate(-14px,-9px) rotate(-6deg) scale(.89); } }
+  @keyframes editorial-rise { from { opacity: 0; transform: translateY(13px); } }
+  @keyframes headline-in { from { opacity: .2; transform: translateX(var(--entry-offset, 18px)); } }
+  @keyframes trace-preview { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  @keyframes lift-bars { from { transform: scaleY(.68); } }
+}

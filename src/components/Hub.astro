@@ -74,7 +74,8 @@ const sources = [...new Set(stories.flatMap((story) => story.source.split(' · '
 
   <main class="hub-main">
     <section class="hub-hero">
-      <svg class="hub-outline" viewBox="0 0 400 240" aria-hidden="true"><path d={outlinePath} pathLength="1" /></svg>
+      <svg class="hub-outline" viewBox="0 0 400 240" aria-hidden="true"><path class="map-shadow" d={outlinePath} transform="translate(5 8)" />
+        <path class="map-face" d={outlinePath} pathLength="1" /></svg>
       <div class="hub-hero-copy">
         <p class="kicker">{t('Datengeschichten', 'Storie di dati', 'Stories de dac')}</p>
         <h1>{site}</h1>
@@ -108,7 +109,7 @@ const sources = [...new Set(stories.flatMap((story) => story.source.split(' · '
                 <span class="hub-number">{String(i + 1).padStart(2, '0')}</span>
                 <svg viewBox="0 0 300 120" preserveAspectRatio="none">
                   {story.preview.kind === 'line'
-                    ? <><path class="spark-area" d={`${cover('line', story.preview.values)}L300,110L0,110Z`} /><path class="spark-line" d={cover('line', story.preview.values)} /></>
+                    ? <><path class="spark-area" d={`${cover('line', story.preview.values)}L300,110L0,110Z`} /><path class="spark-line" pathLength="1" d={cover('line', story.preview.values)} /></>
                     : <path class="spark-bars" d={cover('bars', story.preview.values)} style={`stroke-width:${(300 / story.preview.values.length) * 0.7}`} />}
                 </svg>
               </div>
