@@ -217,8 +217,8 @@ function setYear(year: number) {
   slider.value = String(state.year);
   slider.style.setProperty('--p', String((state.year - min) / (max - min)));
   for (const output of yearOutputs) output.value = String(state.year);
-  renderMap();
-  renderRace();
+  if (story.state.view === 'story' && race.closest('.layer')?.classList.contains('active')) renderRace();
+  else renderMap();
   if (story.state.view === 'explore') renderDetail(false);
 }
 
@@ -240,6 +240,24 @@ function animateYears(from: number, speed: number) {
     setYear(state.year + 1);
     if (state.year === max) stop();
   }, speed);
+}
+
+// Hold a newly established leader long enough to read the names and totals.
+function playRanking() {
+  stop();
+  if (reducedMotion.matches) {
+    setYear(max);
+    return;
+  }
+  setYear(min);
+  function advance() {
+    const previousLeader = rankings[indexOf(state.year)][0];
+    setYear(state.year + 1);
+    if (state.year === max) return stop();
+    const leader = rankings[indexOf(state.year)][0];
+    timer = window.setTimeout(advance, leader && leader !== previousLeader ? 1350 : 850);
+  }
+  timer = window.setTimeout(advance, 1350);
 }
 
 /* =================== Story =================== */
@@ -307,7 +325,7 @@ function onStep(step: HTMLElement) {
     else setYear(Number(step.dataset.year ?? max));
     if (state.focus.size) renderMapLabels(state.focus.size === 1);
   }
-  if (layer === 'race') animateYears(min, 450);
+  if (layer === 'race') playRanking();
   if (layer === 'bars') {
     bars.classList.remove('in');
     requestAnimationFrame(() => requestAnimationFrame(() => bars.classList.add('in')));
