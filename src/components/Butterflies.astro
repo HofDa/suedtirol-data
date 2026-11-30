@@ -1,0 +1,81 @@
+---
+import StoryPage from './StoryPage.astro';
+import { butterflyStory } from '../stories';
+import { habitats, survey } from '../butterflies';
+import { translator, type Lang } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const t = translator(lang);
+const story = butterflyStory(lang);
+const rows = habitats(lang);
+const species = t('Arten', 'specie', 'sorts');
+const range = (row: typeof rows[number]) => `${row.low}–${row.high}`;
+const steps = [
+  {id:'inventar', layer:'dots', kicker:survey.period, big:`${survey.observed} ${species}`, text:t('In den ersten zwei Feldsaisonen fand das Biodiversitätsmonitoring rund sieben von zehn der damals für Südtirol bekannten Tagfalterarten.', 'Nelle prime due stagioni il monitoraggio ha rilevato circa sette specie su dieci tra le farfalle diurne allora note in Alto Adige.', 'Tles prömes döes sajuns à le monitoring ciafé zirca set sorts de paoi sur diesc de chëres conescüdes te Südtirol.')},
+  {id:'wiese',layer:'meadow',kicker:story.question,big:`${range(rows[0])} ${species}`,text:t('Für Wiesen und Weiden nennt der Bericht dieselbe ungefähre Artenzahl. Auch zwei Wiesen mit gleich vielen Arten können ganz verschiedene Falter beherbergen.', 'Per prati e pascoli il rapporto indica lo stesso intervallo. Due prati con lo stesso numero di specie possono ospitare farfalle diverse.', 'Por prá y pasć indichëia le raport le medemo interval. Dui prá cun le medemo numer de sorts pó albërghé paoi desvalies.')},
+  {id:'wald',layer:'compare',kicker:t('Lebensräume im Vergleich','Habitat a confronto','Ambiënć a confrunt'),big:t('Vom Wald zur Wiese','Dal bosco al prato','Dal bosch al prá'),text:t('Im Wald nennt der Bericht etwa eine bis fünf Tagfalterarten, im Weinberg fünf bis zehn. Gezählt wurden Arten. Wie viele einzelne Tiere dort fliegen, ist eine andere Frage.', 'Il rapporto indica da una a cinque specie nei boschi e da cinque a dieci nei vigneti. Il dato misura la varietà di specie. Il numero di individui è una misura diversa.', 'Tl bosch indichëia le raport da öna a cinch sorts, tles vignes da cinch a diesc. Le numer mostra la varieté dles sorts.')},
+  {id:'methode',layer:'method',kicker:t('So wird gezählt','Il metodo','Le metod'),big:'50 m',text:t('Das Team geht eine feste Strecke ab und erfasst die Falter bis 2,5 Meter auf jeder Seite. Danach sucht es die Umgebung ab. Zusammen dauert ein Durchgang 30 Minuten.', 'Il gruppo percorre un tratto fisso e registra le farfalle entro 2,5 metri per lato. Poi estende la ricerca all’area circostante. Il rilievo dura in tutto 30 minuti.', 'Le team va do n tru fis y cunta i paoi fina a 2,5 metri da vigni pert. Dedô chir él tl raiun incëria. N rilevamënt düra 30 menüć.')},
+];
+const exploreKey = t('erkunden','esplora','descuri');
+---
+<StoryPage {lang} page="butterflies" title={story.topic} description={story.question} {steps}>
+  <Fragment slot="stage">
+    <div class="layer layer-dots">
+      <div class="swarm" aria-hidden="true">{Array.from({length:survey.regional}, (_,i)=><i class:list={[{seen:i<survey.observed}]} style={`--delay:${(i%19)*17}ms`}></i>)}</div>
+      <p class="key">{t('Ein Symbol entspricht einer Art. Violett sind die 128 nachgewiesenen von rund 185 bekannten Arten.', 'Un simbolo per specie. In viola le 128 specie rilevate sulle circa 185 note.', 'Vigni simbol é na sort. Violët mët en evidënza les 128 sorts ciafades sön zirca 185 conescüdes.')}</p>
+    </div>
+    {['meadow','compare'].map(layer=><div class={`layer layer-${layer}`}>
+      <div class="ranges">{(layer==='meadow'?rows.slice(0,3):[rows[6],rows[3],rows[7],rows[0]]).map(row=><div class="row"><span>{row.label}</span><b>{range(row)}</b><div class="track"><i style={`left:${row.low*5}%;width:${(row.high-row.low)*5}%`}></i></div></div>)}
+      <div class="axis"><span>0</span><span>10</span><span>20 {species}</span></div></div>
+    </div>)}
+    <div class="layer layer-method"><div class="transect" aria-hidden="true"><b>50 m</b><i></i><span>2,5 m + 2,5 m</span></div></div>
+  </Fragment>
+  <section slot="explore" class="butterfly-explore" data-key={exploreKey}>
+    <p class="kicker">{story.period} · Eurac Research</p><h1>{story.question}</h1>
+    <p>{t('Vergleiche die ungefähren Artenzahlen aus zehn Lebensräumen.', 'Confronta il numero indicativo di specie in dieci habitat.', 'Confronta le numer aprossimatîf de sorts te diesc ambiënć.')}</p>
+    <div class="choices">{[0,6].map((initial,index)=><label>{t('Lebensraum','Habitat','Ambiënt')} {index+1}
+      <select>{rows.map((row,i)=><option selected={i===initial} data-low={row.low} data-high={row.high}>{row.label}</option>)}</select>
+      <output aria-live="polite">{range(rows[initial])}</output> {species}
+      <span class="track"><i style={`left:${rows[initial].low*5}%;width:${(rows[initial].high-rows[initial].low)*5}%`}></i></span>
+    </label>)}</div>
+    <h2>{t('Quelle und Einordnung','Fonte e interpretazione','Fontana y interpretaziun')}</h2>
+    <p>{t('Die Spannweiten sind Richtwerte nach Lebensraum aus Tabelle 2. Tabelle 1 zählt jede nachgewiesene Art landesweit einmal. Beide Tabellen beschreiben die ersten beiden Feldsaisonen und erlauben keine Aussage über einen Bestandsrückgang.', 'Gli intervalli sono valori indicativi per habitat della tabella 2. La tabella 1 conta una sola volta ogni specie rilevata in provincia. Le due tabelle descrivono le prime due stagioni e non misurano una variazione delle popolazioni.', 'I intervai é valurs indicatifs por ambiënt dla tabela 2. La tabela 1 cunta vigni sort ciafada te Südtirol n iade. Les tabeles descrî les prömes döes sajuns.')}</p>
+    <p><a href={survey.report}>Eurac Research · {t('Ergebnisse aus zwei Jahren Biodiversitätsmonitoring (PDF, Mai 2021)','Risultati di due anni di monitoraggio (PDF, maggio 2021)','Resultac de dui agn de monitoring (PDF, má 2021)')}</a></p>
+    <p><a href={survey.method}>{t('Wie Eurac Tagfalter erhebt','Come vengono censite le farfalle','Co che i paoi vëgn cuntades')}</a></p>
+  </section>
+</StoryPage>
+<script>
+  import { createStory } from '../story';
+  const explore = document.querySelector<HTMLElement>('.butterfly-explore')!;
+  for (const select of explore.querySelectorAll('select')) {
+    select.addEventListener('change', () => {
+      const option = select.selectedOptions[0];
+      const low = Number(option.dataset.low);
+      const high = Number(option.dataset.high);
+      const card = select.parentElement!;
+      card.querySelector('output')!.value = `${low}–${high}`;
+      const bar = card.querySelector<HTMLElement>('.track i')!;
+      bar.style.left = `${low*5}%`;
+      bar.style.width = `${(high-low)*5}%`;
+    });
+  }
+  createStory({exploreKey:explore.dataset.key!, onStep() {}, onExplore() {}}).start();
+</script>
+<style>
+  .swarm{display:grid;grid-template-columns:repeat(19,1fr);gap:clamp(2px,.7vw,8px);width:min(92%,70cqh);margin:0 auto}
+  .swarm i{aspect-ratio:1.2;background:var(--line);clip-path:polygon(0 0,43% 19%,50% 45%,57% 19%,100% 0,94% 52%,69% 64%,79% 77%,66% 100%,50% 79%,34% 100%,21% 77%,31% 64%,6% 52%)}
+  .swarm .seen,.track i{background:var(--ui-action)}
+  .key,.axis{font-size:.85rem;color:var(--ink-2)}.key{max-width:48ch;margin:12px auto 0}
+  .ranges,.transect{width:min(88%,580px);margin:auto}
+  .row,.axis{display:flex;align-items:baseline;justify-content:space-between;gap:4px;flex-wrap:wrap}
+  .row{margin:clamp(4px,2cqh,16px) 0;font-weight:600}.row b{color:var(--ui-action)}
+  .track{display:block;width:100%;height:11px;border-radius:6px;background:var(--line);position:relative}
+  .track i{display:block;height:100%;position:absolute;border-radius:6px}
+  .transect{text-align:center;background:var(--accent-soft);padding:clamp(12px,4cqh,36px);border-radius:16px}
+  .transect b{font:700 2rem var(--font-display)}.transect i{display:block;margin:16px 0;border-block:1px dashed var(--accent);height:50px;background:linear-gradient(transparent 48%,var(--accent) 48% 52%,transparent 52%)}
+  .butterfly-explore{width:min(820px,100%);margin:auto;padding:24px 18px 56px}
+  .butterfly-explore h1{font:700 clamp(2rem,6vw,4rem)/1.05 var(--font-display)}
+  .butterfly-explore p{margin:12px 0}.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:16px;margin:20px 0 32px}
+  .choices label{padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:12px}.choices select{display:block;width:100%;margin:8px 0 18px;padding:8px}.choices output{font:700 2rem var(--font-display);color:var(--ui-action)}.choices .track{margin-top:12px}
+  @media(prefers-reduced-motion:no-preference){.active .seen{animation:flutter .55s var(--delay) backwards}.active .track i{animation:open-range .5s both;transform-origin:left}@keyframes flutter{from{opacity:0;transform:translateY(8px) scaleX(.25)}}@keyframes open-range{from{transform:scaleX(0)}}}
+</style>

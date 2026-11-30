@@ -16,8 +16,9 @@ const LADIN_NAMES: Record<string, string> = {
 
 export const langOf = (value: string | null | undefined): Lang => (value === 'it' || value === 'lld' ? value : 'de');
 export const localeOf = (lang: Lang) => (lang === 'it' ? 'it-IT' : 'de-IT');
-export type Page = 'hub' | 'tourism' | 'apples';
+export type Page = 'hub' | 'tourism' | 'apples' | 'butterflies';
 export const routes: Record<Page, Record<Lang, string>> = {
+  butterflies: { de: '/schmetterlinge/', it: '/it/farfalle/', lld: '/lld/paoi/' },
   hub: { de: '/', it: '/it/', lld: '/lld/' },
   tourism: { de: '/tourismus/', it: '/it/turismo/', lld: '/lld/turism/' },
   apples: { de: '/aepfel/', it: '/it/mele/', lld: '/lld/pom/' },

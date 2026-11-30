@@ -1,5 +1,6 @@
 // Registry of all data stories. The hub, the "next story" links and the headline facts all read
 // from here, so a new story only needs an entry in this list (plus its page and component).
+import { survey } from './butterflies';
 import apples from './data/apples.json';
 import tourism from './data/tourism.json';
 import { localeOf, translator, type Lang, type Page } from './i18n';
@@ -65,8 +66,21 @@ function applesStory(lang: Lang): Story {
   };
 }
 
+export function butterflyStory(lang: Lang): Story {
+  const t = translator(lang);
+  return {
+    page: 'butterflies',
+    topic: t('Tagfalter', 'Farfalle diurne', 'Paoi'),
+    question: t('Wo flattern die meisten Arten?', 'Dove volano più specie di farfalle?', 'Olache vola pa plü sorts de paoi?'),
+    period: survey.period,
+    source: 'Eurac Research',
+    facts: [{ value: String(survey.observed), label: t('Tagfalterarten in zwei Erhebungssaisonen', 'specie di farfalle in due stagioni di rilievi', 'sorts de paoi te döes sajuns de rilevamënt') }],
+    preview: { kind: 'bars', values: [survey.observed, survey.regional] },
+  };
+}
+
 /** All stories in reading order. */
-export const storiesFor = (lang: Lang): Story[] => [tourismStory(lang), applesStory(lang)];
+export const storiesFor = (lang: Lang): Story[] => [tourismStory(lang), applesStory(lang), butterflyStory(lang)];
 
 /** The story to suggest after `page`; wraps around to the first. */
 export function nextStory(lang: Lang, page: Story['page']) {
