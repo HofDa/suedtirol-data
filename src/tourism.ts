@@ -198,10 +198,6 @@ function renderRace() {
     row.querySelector('.race-bar span')!.textContent = compact.format(value);
     if (entry.id !== id) {
       row.querySelector('.race-name')!.textContent = name(id);
-      // A new name in a slot gets a short highlight, so changes are easy to follow.
-      row.classList.remove('swap');
-      void row.offsetWidth;
-      if (entry.id) row.classList.add('swap');
       entry.id = id;
     }
     const before = previous.indexOf(id);

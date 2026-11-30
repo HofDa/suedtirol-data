@@ -179,8 +179,6 @@ body[data-view='explore'] #municipal-map path:hover { stroke: var(--ink); stroke
 .race-year { font: 600 clamp(2.4rem, 9vw, 4rem)/1 var(--font-display); color: var(--accent); letter-spacing: -.03em; margin-bottom: 12px; }
 .race { --row: clamp(22px, calc((100cqh - 4.6rem) / 10), 44px); list-style: none; margin: 0; padding: 0; display: grid; grid-auto-rows: var(--row); }
 .race li { display: grid; grid-template-columns: 1.4rem minmax(6.2rem, 11rem) 1rem 1fr; align-items: center; gap: 6px; padding: 2px 0; font-size: .8125rem; border-radius: 6px; }
-.race li.swap { animation: swap .6s ease; }
-@keyframes swap { from { background: var(--accent-soft); } }
 .race-move { font-size: .625rem; text-align: center; }
 .race-move.up { color: var(--accent); }
 .race-move.down { color: var(--warm); }
@@ -307,7 +305,7 @@ html:not(.js) .step { grid-area: auto; opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) {
   .layer, .step, .anno, .bars.in .bar, .race-bar i, #municipal-map path, .progress i::after { transition: none !important; }
   .bar { transform: none; }
-  .map-labels span, .race li.swap { animation: none; }
+  .map-labels span { animation: none; }
 }
 
 /* ---------- Shared chart pieces (apple story) ---------- */
