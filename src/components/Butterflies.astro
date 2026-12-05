@@ -62,7 +62,7 @@ const exploreKey = t('erkunden','esplora','descuri');
   createStory({exploreKey:explore.dataset.key!, onStep() {}, onExplore() {}}).start();
 </script>
 <style>
-  .swarm{display:grid;grid-template-columns:repeat(19,1fr);gap:clamp(2px,.7vw,8px);width:min(92%,70cqh);margin:0 auto}
+  .swarm{display:grid;grid-template-columns:repeat(19,1fr);gap:clamp(2px,.7vw,8px);width:min(100%,calc((100cqh - 4.5rem) * 2.1));margin:0 auto}
   .swarm i{aspect-ratio:1.2;background:var(--line);clip-path:polygon(0 0,43% 19%,50% 45%,57% 19%,100% 0,94% 52%,69% 64%,79% 77%,66% 100%,50% 79%,34% 100%,21% 77%,31% 64%,6% 52%)}
   .swarm .seen,.track i{background:var(--ui-action)}
   .key,.axis{font-size:.85rem;color:var(--ink-2)}.key{max-width:48ch;margin:12px auto 0}

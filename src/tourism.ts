@@ -2,6 +2,7 @@ import * as Plot from '@observablehq/plot';
 import data from './data/tourism.json';
 import { langOf, localeOf, nameOf, translator } from './i18n';
 import { createStory } from './story';
+import { clearMarkers, numberedMarkers } from './maplabels';
 
 type Place = { de: string; it: string; nights: (number | null)[] };
 type Mode = 'nights' | 'change';
@@ -108,6 +109,11 @@ function renderMap() {
 
 function renderMapLabels(withValue: boolean) {
   mapLabels.replaceChildren();
+  if (!withValue && state.focus.size > 1) {
+    numberedMarkers({ layer: mapLabels, svg: mapSvg, paths: mapPaths, ids: [...state.focus], name });
+    return;
+  }
+  clearMarkers(mapLabels);
   const view = mapSvg.viewBox.baseVal;
   const index = indexOf(state.year);
   for (const path of mapPaths) {
@@ -316,6 +322,7 @@ function onStep(step: HTMLElement) {
   stop();
   state.focus = new Set((step.dataset.focus ?? '').split(' ').filter(Boolean));
   mapLabels.replaceChildren();
+  clearMarkers(mapLabels);
   if (layer === 'trend') showTrend(Number(step.dataset.to), id);
   if (layer === 'map') {
     state.mode = (step.dataset.mode as Mode) ?? 'nights';
@@ -440,6 +447,7 @@ const story = createStory({
     exploreSlot.append(mapWrap, legend);
     state.focus.clear();
     mapLabels.replaceChildren();
+  clearMarkers(mapLabels);
     state.mode = $<HTMLInputElement>('input[name="mode"]:checked').value as Mode;
     if (param) select.value = places[param] ? param : '';
     state.selected = select.value;

@@ -2,6 +2,7 @@ import apples from './data/apples.json';
 import tourism from './data/tourism.json';
 import { langOf, localeOf, nameOf, translator } from './i18n';
 import { createStory } from './story';
+import { clearMarkers, numberedMarkers } from './maplabels';
 
 type Measure = 'share' | 'fruit' | 'vineyard' | 'farms';
 type Census = { fruit: number; vineyard: number; farmland: number; fruitFarms: number };
@@ -99,6 +100,11 @@ function renderMap() {
 
 function renderLabels() {
   mapLabels.replaceChildren();
+  if (state.focus.size > 1) {
+    numberedMarkers({ layer: mapLabels, svg: mapSvg, paths: mapPaths, ids: [...state.focus], name });
+    return;
+  }
+  clearMarkers(mapLabels);
   const view = mapSvg.viewBox.baseVal;
   for (const path of mapPaths) {
     const id = path.dataset.place!;
@@ -150,6 +156,7 @@ let lastLayer = '';
 function onStep(step: HTMLElement) {
   tooltip.hidden = true;
   mapLabels.replaceChildren();
+  clearMarkers(mapLabels);
   const layer = stage.querySelector<HTMLElement>(`.layer-${step.dataset.layer}`);
   // Replay the layer's entrance animation when the story arrives at it from another layer.
   const entering = step.dataset.layer !== lastLayer;
@@ -226,6 +233,7 @@ const story = createStory({
     exploreSlot.append(mapWrap, legend);
     state.focus.clear();
     mapLabels.replaceChildren();
+  clearMarkers(mapLabels);
     state.measure = $<HTMLInputElement>('input[name="measure"]:checked').value as Measure;
     if (param) select.value = census[param] ? param : '';
     state.selected = select.value;

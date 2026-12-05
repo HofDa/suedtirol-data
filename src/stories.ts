@@ -14,7 +14,7 @@ export type Story = {
   period: string;
   source: string;
   facts: Fact[];
-  preview: { kind: 'line' | 'bars'; values: (number | null)[] };
+  preview: { kind: 'line' | 'bars' | 'dots'; values: (number | null)[] };
 };
 
 function tourismStory(lang: Lang): Story {
@@ -75,7 +75,7 @@ export function butterflyStory(lang: Lang): Story {
     period: survey.period,
     source: 'Eurac Research',
     facts: [{ value: String(survey.observed), label: t('Tagfalterarten in zwei Erhebungssaisonen', 'specie di farfalle in due stagioni di rilievi', 'sorts de paoi te döes sajuns de rilevamënt') }],
-    preview: { kind: 'bars', values: [survey.observed, survey.regional] },
+    preview: { kind: 'dots', values: [survey.observed, survey.regional] },
   };
 }
 

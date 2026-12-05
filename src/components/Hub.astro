@@ -107,11 +107,20 @@ const sources = [...new Set(stories.flatMap((story) => story.source.split(' · '
             <a class="hub-card" href={pathOf(lang, story.page)}>
               <div class={`hub-preview ${story.preview.kind}`} aria-hidden="true">
                 <span class="hub-number">{String(i + 1).padStart(2, '0')}</span>
-                <svg viewBox="0 0 300 120" preserveAspectRatio="none">
-                  {story.preview.kind === 'line'
-                    ? <><path class="spark-area" d={`${cover('line', story.preview.values)}L300,110L0,110Z`} /><path class="spark-line" pathLength="1" d={cover('line', story.preview.values)} /></>
-                    : <path class="spark-bars" d={cover('bars', story.preview.values)} style={`stroke-width:${(300 / story.preview.values.length) * 0.7}`} />}
-                </svg>
+                {story.preview.kind === 'dots' ? (
+                  // One cell per species: [observed, total], e.g. 128 of 185 butterflies.
+                  <svg viewBox="0 0 370 60" preserveAspectRatio="xMidYMid meet">
+                    {Array.from({ length: story.preview.values[1] ?? 0 }, (_, j) => (
+                      <rect class={j < (story.preview.values[0] ?? 0) ? 'spark-dot seen' : 'spark-dot'} x={(j % 37) * 10 + 1} y={Math.floor(j / 37) * 12 + 1} width="8" height="10" rx="2" />
+                    ))}
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 300 120" preserveAspectRatio="none">
+                    {story.preview.kind === 'line'
+                      ? <><path class="spark-area" d={`${cover('line', story.preview.values)}L300,110L0,110Z`} /><path class="spark-line" pathLength="1" d={cover('line', story.preview.values)} /></>
+                      : <path class="spark-bars" d={cover('bars', story.preview.values)} style={`stroke-width:${(300 / story.preview.values.length) * 0.7}`} />}
+                  </svg>
+                )}
               </div>
               <div class="hub-copy">
                 <p class="kicker">{story.topic}</p>

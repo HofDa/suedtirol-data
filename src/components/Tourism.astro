@@ -74,7 +74,7 @@ const growthMin = Math.min(0, growthBottom.at(-1)!.change);
 const growthScale = (value: number) => (value - growthMin) / (growthMax - growthMin);
 
 /* ---------- Trend stage geometry (hand-drawn so it can morph between steps) ---------- */
-const W = 640, H = 400, L = 44, R = 616, T = 24, B = 360;
+const W = 640, H = 400, L = 56, R = 616, T = 40, B = 360;
 const yMax = 40e6;
 const sx = (year: number) => L + ((year - first) / (latest - first)) * (R - L);
 const sy = (value: number) => B - (value / yMax) * (B - T);
@@ -154,9 +154,10 @@ const position = (year: number) => (year - first) / (latest - first);
             {gridValues.map((value) => (
               <g class="grid">
                 <line x1={L} x2={R} y1={sy(value)} y2={sy(value)} />
-                <text x={L} y={sy(value) - 6}>{whole.format(value / 1e6)} {t('Mio.', 'mln', 'mio.')}</text>
+                <text class="ylabel" x={L - 8} y={sy(value) + 5}>{whole.format(value / 1e6)}</text>
               </g>
             ))}
+            <text class="yunit" x={L - 8} y={T - 16}>{t('Mio.', 'mln', 'mio.')}</text>
             <line class="baseline" x1={L} x2={R} y1={B} y2={B} />
             {decades.map((year) => <text class="xlabel" x={sx(year)} y={B + 24}>{year}</text>)}
             <rect class="band anno" x={sx(1980)} width={sx(2000) - sx(1980)} y={T} height={B - T} data-on="plateau" />

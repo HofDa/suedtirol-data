@@ -610,3 +610,24 @@ body.hub { min-height: 100dvh; }
 
 .step-nav #music { display: inline-flex; align-items: center; gap: 6px; width: auto; padding-inline: 12px; order: 2; border-radius: 999px; font-size: .8125rem; font-weight: 650; }
 .step-nav #music[aria-pressed='true'] { background: var(--ui-action); border-color: var(--ui-action); color: var(--ui-action-ink); }
+
+/* Y-axis values sit left of the plot, the unit once above them, so no mark ever covers a label. */
+.chart-svg text.ylabel, .trend text.ylabel, .chart-svg .grid text.ylabel { text-anchor: end; fill: var(--ink-2); font-size: 12px; }
+.chart-svg text.yunit, .trend text.yunit { text-anchor: end; fill: var(--ink-2); font-size: 11px; font-weight: 650; }
+@media (max-width: 600px) {
+  .chart-svg text.ylabel, .trend text.ylabel, .chart-svg .grid text.ylabel { font-size: 19px; }
+  .chart-svg text.yunit, .trend text.yunit { font-size: 17px; }
+}
+
+/* Numbered markers + name list for steps that highlight several municipalities */
+.map-labels span.marker { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--ink); color: var(--bg); font-size: .6875rem; font-weight: 800; text-shadow: none; box-shadow: 0 0 0 2px var(--bg); animation: marker-in .35s cubic-bezier(.3, 1.6, .5, 1) both; animation-delay: calc(var(--i) * 60ms); }
+@keyframes marker-in { from { transform: translate(-50%, -50%) scale(0); } }
+.map-key { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .75rem; font-weight: 600; }
+.map-key li { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.map-key b { width: 17px; height: 17px; display: grid; place-items: center; border-radius: 50%; background: var(--ink); color: var(--bg); font-size: .625rem; }
+.map-key:not([hidden]) + .legend { display: none; }
+@media (min-width: 900px) { .map-labels span.marker { width: 26px; height: 26px; font-size: .75rem; } .map-key { font-size: .8125rem; } }
+@media (prefers-reduced-motion: reduce) { .map-labels span.marker { animation: none; } }
+.hub-preview.dots { background: #c9c1ff; display: grid; align-items: center; }
+.hub-preview .spark-dot { fill: #28205d; opacity: .22; }
+.hub-preview .spark-dot.seen { opacity: 1; }
