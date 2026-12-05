@@ -10,6 +10,10 @@ const scores: Record<string, Score> = {
   butterflies: { root: 72, beat: .28, voice: 'sine', scenes: {
     inventar: 'flutter', wiese: 'meadow', wald: 'wood', methode: 'close',
   } },
+  speck: { root: 60, beat: .3, voice: 'triangle', scenes: {
+    start: 'opening', local: 'shade', origin: 'pulse', loop: 'hover', history: 'lift',
+    share: 'hover', farms: 'meadow', where: 'pulse', farmer: 'wood', end: 'close',
+  } },
   tourism: { root: 62, beat: .34, voice: 'sine', scenes: {
     start: 'opening', boom: 'lift', plateau: 'hover', growth: 'lift', crash: 'shade',
     record: 'lift', spread: 'meadow', red: 'shade', few: 'hover', leader: 'opening',

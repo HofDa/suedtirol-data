@@ -9,7 +9,8 @@
     "build": "astro build",
     "preview": "astro preview",
     "import": "node scripts/import.mjs",
-    "import:apples": "node scripts/import-apples.mjs"
+    "import:apples": "node scripts/import-apples.mjs",
+    "import:speck": "node scripts/import-speck.mjs"
   },
   "keywords": [],
   "author": "",

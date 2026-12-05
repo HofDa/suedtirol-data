@@ -1,0 +1,350 @@
+---
+import tourism from '../data/tourism.json';
+import { localeOf, nameOf, translator, type Lang } from '../i18n';
+import * as d from '../speck-data';
+import { speckStory } from '../stories';
+import MunicipalMap from './MunicipalMap.astro';
+import StoryPage, { type Step } from './StoryPage.astro';
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const t = translator(lang);
+const story = speckStory(lang);
+const locale = localeOf(lang);
+const number = new Intl.NumberFormat(locale);
+const whole = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
+const decimal = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+const places = tourism.places as Record<string, { de: string; it: string }>;
+const name = (id: string) => nameOf(places[id], id, lang);
+const mio = (value: number) => `${decimal.format(value / 1e6)} ${t('Mio.', 'mln', 'mio.')}`;
+const pct = (value: number) => `${decimal.format(value)} %`;
+
+const { origin, exports2024: exp, farmerSpeck } = d.speck;
+const pigs = t('Schweine', 'maiali', 'porcí');
+const hams = t('Hammen', 'baffe', 'baffes');
+
+/* ---------- Herd: 100 symbols, coloured by the origin of the legs ---------- */
+const originRows = [
+  { key: 'de', label: t('Deutschland', 'Germania', 'Germania'), value: origin.germany },
+  { key: 'nl', label: t('Niederlande', 'Paesi Bassi', 'Paisc Basc'), value: origin.netherlands },
+  { key: 'it', label: t('übriges Italien', 'resto d’Italia', 'rest dl’Italia'), value: origin.italy },
+  { key: 'other', label: t('Österreich, Belgien', 'Austria, Belgio', 'Austria, Belgio'), value: origin.other },
+];
+const herd = originRows.flatMap((row) => Array.from({ length: row.value }, () => row.key));
+const localFill = `${(d.localShareOfSymbol * 100).toFixed(1)}%`;
+
+/* ---------- Flow: where the legs come from, where the Speck goes ---------- */
+const italyMarket = 100 - exp.share;
+const marketRows = [
+  { key: 'de', label: t('Deutschland', 'Germania', 'Germania'), value: exp.germany },
+  { key: 'it', label: t('Italien', 'Italia', 'Italia'), value: italyMarket },
+  { key: 'usa', label: 'USA', value: exp.usa },
+  { key: 'other', label: t('andere Länder', 'altri Paesi', 'atri paisc'), value: exp.share - exp.germany - exp.usa },
+];
+
+/* ---------- Municipalities ---------- */
+const byPigs = Object.entries(d.municipalities).sort((a, b) => b[1].pigs - a[1].pigs);
+const withPigs = byPigs.filter(([, m]) => m.pigs > 0).length;
+const top = byPigs.slice(0, 5);
+const [firstId, first] = top[0];
+const [secondId, second] = top[1];
+const municipalityCount = byPigs.length;
+
+/* ---------- Production chart ---------- */
+const years = d.igpSeries.map((p) => p.year);
+const W = 640, H = 400, L = 64, R = 624, T = 40, B = 352;
+const band = (R - L) / years.length;
+const bx = (i: number) => L + i * band + band * 0.14;
+const bw = band * 0.72;
+const yMax = 8e6;
+const hy = (v: number) => B - (v / yMax) * (B - T);
+const totalOf = (year: number) => d.totalSeries.find((p) => p.year === year)?.value;
+const firstIgp = d.igpSeries[0];
+const iPeak = years.indexOf(d.igpPeak.year);
+const iTotalPeak = years.indexOf(d.totalPeak.year);
+const iLast = years.length - 1;
+const totalDrop = (1 - d.totalLast / d.totalPeak.value) * 100;
+
+const steps: Step[] = [
+  { id: 'start', layer: 'herd', kicker: t(`Südtiroler Speck · ${d.censusYear}`, `Speck Alto Adige · ${d.censusYear}`, `Spech de Südtirol · ${d.censusYear}`), big: `${mio(d.pigsNeeded)} ${pigs}`,
+    text: t(`So viele Schweine stecken in den ${mio(d.hamsCensusYear)} Speckhammen, die die Betriebe des Speck-Konsortiums ${d.censusYear} hergestellt haben. Eine Hamme ist eine Hinterkeule, jedes Schwein hat zwei. Ein Symbol steht hier für ${number.format(Math.round(d.pigsPerSymbol / 1000) * 1000)} Schweine.`,
+      `Tanti maiali servono per le ${mio(d.hamsCensusYear)} baffe di speck prodotte nel ${d.censusYear} dalle aziende del Consorzio. Una baffa è una coscia posteriore: due per maiale. Qui un simbolo vale ${number.format(Math.round(d.pigsPerSymbol / 1000) * 1000)} maiali.`,
+      `Tan de porcí ôn debojëgn por les ${mio(d.hamsCensusYear)} baffes de spech fates dales aziendes dl Consorz tl ${d.censusYear}. Na baffa é na ciamba dedô: döes por porcel. Chilò é n simbol ${number.format(Math.round(d.pigsPerSymbol / 1000) * 1000)} porcí.`) },
+  { id: 'local', layer: 'herd', tone: 'warm', kicker: t('Und wie viele leben in Südtirol?', 'E quanti vivono in Alto Adige?', 'Y tan de ci vir pa te Südtirol?'), big: `${number.format(d.pigsLocal)} ${pigs}`,
+    text: t(`So viele Schweine zählte die Landwirtschaftszählung ${d.censusYear} im ganzen Land, Ferkel und Zuchtsauen eingerechnet. Das ist ein Sechstel eines einzigen Symbols. Selbst wenn jedes davon zu Speck würde, reichte es für eine von ${number.format(Math.round(d.oneIn))} Hammen.`,
+      `Tanti maiali ha contato il censimento agricolo ${d.censusYear} in tutta la provincia, compresi suinetti e scrofe. È un sesto di un solo simbolo. Anche se diventassero tutti speck, basterebbero per una baffa su ${number.format(Math.round(d.oneIn))}.`,
+      `Tan de porcí à la conta agricola dl ${d.censusYear} cunté te dut le paisc, porcelins y scrofes cun ite. É n sest de n sol simbol. Scebëgn che duc gniss spech, tlarà ma por öna baffa sön ${number.format(Math.round(d.oneIn))}.`) },
+  { id: 'origin', layer: 'herd', kicker: t('Woher die Schlegel kommen · 2019', 'Da dove arrivano le cosce · 2019', 'Da olà che les ciambes vëgn · 2019'), big: `${origin.germany} % ${t('Deutschland', 'Germania', 'Germania')}`,
+    text: t(`Sieben von zehn Schlegeln kamen 2019 laut Konsortium aus Deutschland, zwei aus den Niederlanden. ${origin.italy} % lieferte das übrige Italien, ${origin.other} % Österreich und Belgien. Für die geschützte geografische Angabe reicht es, wenn ein Produktionsschritt in Südtirol passiert: Würzen, Räuchern und Reifen.`,
+      `Secondo il Consorzio, nel 2019 sette cosce su dieci arrivavano dalla Germania e due dai Paesi Bassi. Il ${origin.italy} % veniva dal resto d’Italia, il ${origin.other} % da Austria e Belgio. Per l’indicazione geografica protetta basta che una fase della produzione avvenga in Alto Adige: speziatura, affumicatura e stagionatura.`,
+      `Do le Consorz gnô tl 2019 set ciambes sön diesc dala Germania y döes dai Paisc Basc. ${origin.italy} % gnô dal rest dl’Italia, ${origin.other} % dal’Austria y dal Belgio. Por l’indicaziun geografica protetta tlarà che na fasa dla produziun sides te Südtirol: speziè, fumié y madurì.`) },
+  { id: 'loop', layer: 'flow', kicker: t('Hin und zurück', 'Andata e ritorno', 'Inant y zoruch'), big: `${pct(exp.germany)}`,
+    text: t(`Fast jede vierte Hamme mit g.g.A.-Siegel ging ${d.lastYear} nach Deutschland, also dorthin, wo die meisten Schweine herkommen. ${whole.format(italyMarket)} % blieben in Italien, ${pct(exp.usa)} gingen in die USA.`,
+      `Quasi una baffa IGP su quattro nel ${d.lastYear} è andata in Germania, cioè da dove arriva la maggior parte dei maiali. Il ${whole.format(italyMarket)} % è rimasto in Italia, il ${pct(exp.usa)} è andato negli Stati Uniti.`,
+      `Dant che öna baffa IGP sön cater é jüda tl ${d.lastYear} en Germania, olà che la maiù pert di porcí vëgn. ${whole.format(italyMarket)} % é resté en Italia, ${pct(exp.usa)} é jü ti USA.`) },
+  { id: 'history', layer: 'history', kicker: t('Speck mit Siegel', 'Speck con il marchio', 'Spech cun le sigil'), big: `${whole.format(firstIgp.value / 1000)} ${t('Tsd.', 'mila', 'mile')} → ${mio(d.igpLast)}`,
+    text: t(`Seit 1996 ist Südtiroler Speck eine geschützte geografische Angabe. ${firstIgp.year} trugen ${number.format(firstIgp.value)} Hammen das Siegel, ${d.lastYear} waren es dreimal so viele. Den Höchstwert gab es ${d.igpPeak.year} mit ${mio(d.igpPeak.value)} ${hams}.`,
+      `Dal 1996 lo Speck Alto Adige è un’indicazione geografica protetta. Nel ${firstIgp.year} le baffe con il marchio erano ${number.format(firstIgp.value)}, nel ${d.lastYear} il triplo. Il massimo è del ${d.igpPeak.year} con ${mio(d.igpPeak.value)} di ${hams}.`,
+      `Dal 1996 é le Spech de Südtirol n’indicaziun geografica protetta. Tl ${firstIgp.year} â ${number.format(firstIgp.value)} baffes le sigil, tl ${d.lastYear} trëi iadi tan. Le majer valur é dl ${d.igpPeak.year} cun ${mio(d.igpPeak.value)} ${hams}.`) },
+  { id: 'share', layer: 'history', kicker: t('Mit und ohne Siegel', 'Con e senza marchio', 'Cun y zënza sigil'), big: `${whole.format(d.igpShareLast)} %`,
+    text: t(`Nur ein Teil des Südtiroler Specks trägt das g.g.A.-Siegel: ${d.lastYear} waren es ${mio(d.igpLast)} von rund ${mio(d.totalLast)} Hammen. Insgesamt stellen die Betriebe ${whole.format(totalDrop)} % weniger her als im Rekordjahr ${d.totalPeak.year}.`,
+      `Solo una parte dello speck altoatesino porta il marchio IGP: nel ${d.lastYear} erano ${mio(d.igpLast)} su circa ${mio(d.totalLast)} baffe. In totale le aziende producono il ${whole.format(totalDrop)} % in meno rispetto al record del ${d.totalPeak.year}.`,
+      `Ma na pert dl spech de Südtirol à le sigil IGP: tl ${d.lastYear} êl ${mio(d.igpLast)} sön zirca ${mio(d.totalLast)} baffes. Les aziendes fej ${whole.format(totalDrop)} % de manco co tl ann record ${d.totalPeak.year}.`) },
+  { id: 'farms', layer: 'farms', kicker: t('Kleine Ställe', 'Piccole stalle', 'Stales pitles'), big: `${decimal.format(d.pigsPerFarm)} ${t('Schweine pro Hof', 'maiali per azienda', 'porcí por ćiasa')}`,
+    text: t(`${number.format(d.pigFarms)} Betriebe hielten ${d.censusYear} Schweine, im Schnitt keine sechs. Im italienischen Mittel sind es ${whole.format(d.pigsPerFarmItaly)}. Südtirol ist Rinderland: Auf jedes Schwein kommen ${whole.format(d.cattlePerPig)} Rinder.`,
+      `Nel ${d.censusYear} ${number.format(d.pigFarms)} aziende allevavano maiali, in media meno di sei. La media italiana è ${whole.format(d.pigsPerFarmItaly)}. L’Alto Adige è terra di bovini: per ogni maiale ci sono ${whole.format(d.cattlePerPig)} bovini.`,
+      `Tl ${d.censusYear} â ${number.format(d.pigFarms)} aziendes porcí, en media manco de sies. La media taliana é ${whole.format(d.pigsPerFarmItaly)}. Südtirol é tera de armënć: por vigni porcel él ${whole.format(d.cattlePerPig)} armënć.`) },
+  { id: 'where', layer: 'map', kicker: t('Wo die Schweine leben', 'Dove vivono i maiali', 'Olà che i porcí vir'), big: `${withPigs} ${t('von', 'su', 'de')} ${municipalityCount} ${t('Gemeinden', 'comuni', 'comuns')}`,
+    attrs: { 'data-focus': top.map(([id]) => id).join(' ') },
+    text: t(`Fast überall gibt es ein paar Schweine, nirgends viele. Die meisten zählt ${name(firstId)}: ${number.format(first.pigs)} Tiere auf ${first.farms} Höfen. In ${name(secondId)} stehen ${number.format(second.pigs)} Schweine auf nur ${second.farms} Betrieben.`,
+      `Quasi ovunque c’è qualche maiale, ma da nessuna parte molti. Il numero più alto è a ${name(firstId)}: ${number.format(first.pigs)} capi in ${first.farms} aziende. A ${name(secondId)} ci sono ${number.format(second.pigs)} maiali in sole ${second.farms} aziende.`,
+      `Squasi dlungia él n valgönn porcí, mo ingn’olà tröc. I plü à ${name(firstId)}: ${number.format(first.pigs)} ćiaus te ${first.farms} aziendes. A ${name(secondId)} él ${number.format(second.pigs)} porcí te ma ${second.farms} aziendes.`) },
+  { id: 'farmer', layer: 'farmer', kicker: t('Südtiroler Bauernspeck', 'Speck contadino altoatesino', 'Spech da paur de Südtirol'), big: `${number.format(farmerSpeck.pigs)} ${pigs}`,
+    text: t(`Es gibt ihn doch, den Speck aus Südtiroler Schweinen: Für den Bauernspeck werden die Tiere hier geboren, gemästet und geschlachtet. ${farmerSpeck.year} lieferten ${farmerSpeck.farmers} Bauern ${number.format(farmerSpeck.pigs)} Schweine, höchstens 150 Mastschweine pro Hof, sieben bis neun Monate alt.`,
+      `Esiste, lo speck da maiali altoatesini: per lo speck contadino gli animali nascono, crescono e vengono macellati qui. Nel ${farmerSpeck.year} ${farmerSpeck.farmers} contadini hanno fornito ${number.format(farmerSpeck.pigs)} maiali, al massimo 150 da ingrasso per azienda, di sette-nove mesi.`,
+      `Al é, le spech da porcí de Südtirol: por le spech da paur nasc, crësc y vëgn i ćiaus copá chilò. Tl ${farmerSpeck.year} à ${farmerSpeck.farmers} paurs dé ${number.format(farmerSpeck.pigs)} porcí, al plü 150 por ćiasa, de set a nü mëisc.`) },
+  { id: 'end', layer: 'end', kicker: t('Fazit', 'In sintesi', 'En cört'), big: t('Gereift in Südtirol', 'Stagionato in Alto Adige', 'Madurì te Südtirol'),
+    text: t('Salz, Gewürze, Rauch und Bergluft machen den Speck. Das Schwein dafür kommt fast immer von weit her. Wie viele Schweine leben in deiner Gemeinde?',
+      'Sale, spezie, fumo e aria di montagna fanno lo speck. Il maiale arriva quasi sempre da lontano. Quanti maiali ci sono nel tuo comune?',
+      'Sal, spezies, füm y aria de munt fej le spech. Le porcel vëgn squasi dagnora da dalunc. Tan de porcí él pa te to comun?') },
+];
+
+const list = byPigs.map(([id]) => [id, name(id)] as const).sort((a, b) => a[1].localeCompare(b[1], locale));
+---
+<StoryPage {lang} page="speck" title={story.topic} description={story.question} {steps}>
+  <Fragment slot="stage">
+    <div class="layer layer-herd" aria-hidden="true">
+      <div class="herd">
+        {herd.map((key, i) => <i class:list={['pig', { last: i === herd.length - 1 }]} data-o={key} style={`--i:${i};--fill:${localFill}`}></i>)}
+      </div>
+      <div class="herd-foot">
+        <p class="herd-key" data-on="start">{t('1 Symbol', '1 simbolo', '1 simbol')} ≈ {number.format(Math.round(d.pigsPerSymbol / 1000) * 1000)} {pigs}</p>
+        <div class="herd-zoom anno" data-on="local">
+          <span class="pig zoom" style={`--fill:${localFill}`}></span>
+          <p><b>{number.format(d.pigsLocal)}</b> {t('Schweine in Südtirol', 'maiali in Alto Adige', 'porcí te Südtirol')}<br /><span>= {decimal.format(d.localShareOfSymbol * 100)} % {t('eines Symbols', 'di un simbolo', 'de n simbol')}</span></p>
+        </div>
+        <ul class="origin-key anno" data-on="origin">
+          {originRows.map((row) => <li><i data-o={row.key}></i>{row.label} <b>{row.value} %</b></li>)}
+        </ul>
+      </div>
+    </div>
+
+    <div class="layer layer-flow" aria-hidden="true">
+      <div class="flow">
+        <div class="flow-head"><p class="flow-title">{t('Schlegel kommen aus', 'Le cosce arrivano da', 'Les ciambes vëgn da')} <span>2019</span></p>
+        <p class="flow-title right">{t('Speck g.g.A. geht nach', 'Lo speck IGP va in', 'Le spech IGP va en')} <span>{d.lastYear}</span></p></div>
+        <div class="stack">{originRows.map((row, i) => <i data-o={row.key} style={`flex-grow:${row.value};--i:${i}`}></i>)}</div>
+        <svg class="flow-band" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <path d={`M0,0 C50,0 50,0 100,0 L100,${exp.germany} C50,${exp.germany} 50,${origin.germany} 0,${origin.germany} Z`} />
+        </svg>
+        <div class="stack">{marketRows.map((row, i) => <i data-o={row.key} style={`flex-grow:${row.value};--i:${i + 4}`}></i>)}</div>
+        <div class="flow-foot"><ul class="flow-key">{originRows.map((row) => <li><i data-o={row.key}></i>{row.label} <b>{row.value} %</b></li>)}</ul>
+        <ul class="flow-key">{marketRows.map((row) => <li><i data-o={row.key}></i>{row.label} <b>{pct(row.value)}</b></li>)}</ul></div>
+      </div>
+    </div>
+
+    <div class="layer layer-history" aria-hidden="true">
+      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg">
+        {[2e6, 4e6, 6e6, 8e6].map((v) => <g class="grid"><line x1={L} x2={R} y1={hy(v)} y2={hy(v)} /></g>)}
+        <line class="baseline" x1={L} x2={R} y1={B} y2={B} />
+        {years.map((year, i) => {
+          const value = totalOf(year);
+          return value == null ? null : <rect class="tbar" style={`--i:${i}`} x={bx(i) - 2} width={bw + 4} y={hy(value)} height={B - hy(value)} rx="3" />;
+        })}
+        {d.igpSeries.map((p, i) => <rect class:list={['vbar', 'igp', { peak: i === iPeak }]} style={`--i:${i}`} x={bx(i)} width={bw} y={hy(p.value)} height={B - hy(p.value)} rx="3" />)}
+        {years.filter((y) => y % 5 === 0).map((year) => <text class="xlabel" x={bx(years.indexOf(year)) + bw / 2} y={B + 22}>{year}</text>)}
+        {[2e6, 4e6, 6e6, 8e6].map((v) => <text class="ylabel" x={L - 8} y={hy(v) + 5}>{v / 1e6}</text>)}
+        <text class="yunit" x={L - 8} y={T - 16}>{t('Mio.', 'mln', 'mio.')}</text>
+        <g class="anno" data-on="history">
+          <text x={bx(iPeak) + bw / 2} y={hy(d.igpPeak.value) - 10} text-anchor="middle">{mio(d.igpPeak.value)}</text>
+        </g>
+        <g class="anno" data-on="share">
+          <text x={bx(iTotalPeak) + bw / 2} y={hy(d.totalPeak.value) - 10} text-anchor="middle">{mio(d.totalPeak.value)} {t('gesamt', 'totale', 'dut')}</text>
+          <text class="igp-text" x={bx(iLast) + bw} y={hy(d.igpLast) - 10} text-anchor="end">{t('davon g.g.A.', 'di cui IGP', 'de chësc IGP')}</text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="layer layer-farms" aria-hidden="true">
+      <div class="pens">
+        <div class="pen">
+          <p class="pen-title">{t('Südtirol', 'Alto Adige', 'Südtirol')} <b>{decimal.format(d.pigsPerFarm)}</b></p>
+          <div class="pen-grid">{Array.from({ length: Math.ceil(d.pigsPerFarm) }, (_, i) => <i class="pig local" style={`--i:${i};--fill:${Math.min(1, d.pigsPerFarm - i) * 100}%`}></i>)}</div>
+        </div>
+        <div class="pen">
+          <p class="pen-title">{t('Italien', 'Italia', 'Italia')} <b>{whole.format(d.pigsPerFarmItaly)}</b></p>
+          <div class="pen-grid">{Array.from({ length: Math.round(d.pigsPerFarmItaly) }, (_, i) => <i class="pig" style={`--i:${i}`}></i>)}</div>
+        </div>
+      </div>
+      <p class="herd-key">{t(`Schweine pro Betrieb mit Schweinehaltung, ${d.censusYear}`, `Maiali per azienda con suini, ${d.censusYear}`, `Porcí por azienda cun porcí, ${d.censusYear}`)}</p>
+    </div>
+
+    <div class="layer layer-map" id="story-map-slot">
+      <MunicipalMap label={t('Karte der Südtiroler Gemeinden', 'Mappa dei comuni dell’Alto Adige', 'Chêrta di comuns de Südtirol')} />
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <div class="layer layer-farmer" aria-hidden="true">
+      <div class="farmer-grid">{Array.from({ length: farmerSpeck.pigs }, (_, i) => <i class="pig" style={`--i:${i}`}></i>)}</div>
+      <p class="herd-key">{t('1 Symbol = 1 Schwein', '1 simbolo = 1 maiale', '1 simbol = 1 porcel')} · {farmerSpeck.farmers} {t('Höfe', 'masi', 'ćiases')} · {farmerSpeck.year}</p>
+    </div>
+
+    <div class="layer layer-end" aria-hidden="true">
+      <svg viewBox="0 0 64 40" class="pig-art">
+        <path pathLength="1" d="M12 13c2-5 9-8 18-8h10c5 0 9 2 12 5l2-4c.5-1 2-1 2 0l.5 6c2 1.5 3.5 3.5 4 5.5h1.5c1.2 0 2 .8 2 2v3c0 1.2-.8 2-2 2h-2c-1 2.5-3 4.5-6 5.5V38c0 .6-.4 1-1 1h-4c-.6 0-1-.4-1-1v-5H22v5c0 .6-.4 1-1 1h-4c-.6 0-1-.4-1-1v-7c-3-2-5-5-5-9v-1c-3 .5-6-1-6-4 0-2 2-3 3.3-2 .8.6.5 1.7-.3 1.8-.9.1-.9 1.2.1 1.7 1.3.6 3 .2 4-1.3z" />
+        <circle cx="54" cy="16" r="1.2" />
+      </svg>
+    </div>
+  </Fragment>
+
+  <Fragment slot="explore">
+    <div class="explore-grid">
+      <div class="explore-main">
+        <div class="explore-controls">
+          <div class="select-row">
+            <label class="sr-only" for="municipality">{t('Gemeinde', 'Comune', 'Comun')}</label>
+            <select id="municipality">
+              <option value="">{t('Südtirol insgesamt', 'Totale Alto Adige', 'Döt Südtirol')}</option>
+              {list.map(([id, label]) => <option value={id}>{label}</option>)}
+            </select>
+            <button id="reset" class="ghost" type="button" hidden aria-label={t('Auswahl zurücksetzen', 'Annulla selezione', 'Anulé la scelta')}>×</button>
+          </div>
+          <div class="segmented three" role="radiogroup" aria-label={t('Darstellung', 'Visualizzazione', 'Rapresentaziun')}>
+            <label><input type="radio" name="measure" value="pigs" checked /><span>{t('Schweine', 'Maiali', 'Porcí')}</span></label>
+            <label><input type="radio" name="measure" value="farms" /><span>{t('Betriebe', 'Aziende', 'Aziendes')}</span></label>
+            <label><input type="radio" name="measure" value="perFarm" /><span>{t('pro Betrieb', 'per azienda', 'por azienda')}</span></label>
+          </div>
+        </div>
+        <div class="explore-map" id="explore-map-slot"></div>
+      </div>
+      <div class="detail">
+        <div class="detail-summary" aria-live="polite">
+          <p id="detail-name" class="muted">{t('Südtirol insgesamt', 'Totale Alto Adige', 'Döt Südtirol')} · {d.censusYear}</p>
+          <strong id="detail-pigs">{number.format(d.pigsLocal)}</strong>
+          <p class="muted small-label">{t('Schweine', 'Maiali', 'Porcí')}</p>
+          <div class="chips"><span id="detail-rank" class="chip neutral"></span></div>
+        </div>
+        <dl class="facts-list">
+          <div><dt>{t('Betriebe mit Schweinen', 'Aziende con suini', 'Aziendes cun porcí')}</dt><dd id="detail-farms"></dd></div>
+          <div><dt>{t('Schweine pro Betrieb', 'Maiali per azienda', 'Porcí por azienda')}</dt><dd id="detail-per-farm"></dd></div>
+          <div><dt>{t('Hammen, rechnerisch', 'Baffe, in teoria', 'Baffes, en teoria')}</dt><dd id="detail-hams"></dd></div>
+        </dl>
+        <a id="download" class="link-button" download="schweine-gemeinden-2020.csv">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16" /></svg>
+          {t('Gemeindedaten als CSV', 'Dati comunali in CSV', 'Dac di comuns sciöche CSV')}
+        </a>
+        <details class="sources">
+          <summary>{t('Quellen und Methode', 'Fonti e metodo', 'Fontanes y metoda')}</summary>
+          <p>{t(
+            `Schweine und Betriebe: ISTAT, Landwirtschaftszählung ${d.censusYear} (alle Schweine einschließlich Ferkel und Zuchtsauen). Hammen: Südtiroler Speck Konsortium; g.g.A. ${years[0]}–2022 und alle Hammen 2014–2022 aus dem Nachhaltigkeitsbericht 2023, 2023 und 2024 aus den Jahresbilanzen. Die Gesamtzahl für 2023 und 2024 ist aus dem g.g.A.-Anteil berechnet. Herkunft der Schlegel 2019: Angaben des Konsortiums laut dpa. „Hammen, rechnerisch“ heißt: zwei Hinterkeulen pro Schwein, falls jedes Tier zu Speck würde.`,
+            `Maiali e aziende: ISTAT, Censimento agricoltura ${d.censusYear} (tutti i suini, compresi lattonzoli e scrofe). Baffe: Consorzio Tutela Speck Alto Adige; IGP ${years[0]}–2022 e totale 2014–2022 dal Rapporto di sostenibilità 2023, 2023 e 2024 dai bilanci annuali. Il totale 2023 e 2024 è calcolato dalla quota IGP. Origine delle cosce 2019: dati del Consorzio riportati da dpa. «Baffe, in teoria» significa due cosce posteriori per maiale, se ogni animale diventasse speck.`,
+            `Porcí y aziendes: ISTAT, conta agricola ${d.censusYear} (duć i porcí, porcelins y scrofes cun ite). Baffes: Consorz Spech de Südtirol; IGP ${years[0]}–2022 y dut 2014–2022 dal Raport de sostenibilité 2023, 2023 y 2024 dai bilanç anuai. Le total 2023 y 2024 é calcolé dala pert IGP. Origine dles ciambes 2019: dac dl Consorz do dpa. «Baffes, en teoria»: döes ciambes dedô por porcel, sce vigni ćiaul gniss spech.`
+          )}</p>
+          <ul>
+            <li><a href="https://esploradati.istat.it/databrowser/">ISTAT · {t('Landwirtschaftszählung 2020, Viehhaltung', 'Censimento agricoltura 2020, allevamenti', 'Conta agricola 2020, armënć')}</a></li>
+            <li><a href="https://www.speck.it/CustomerData/496/Files/Documents/news-aktuelles/download/nachhaltigkeitsbericht_2023.pdf">{t('Südtiroler Speck Konsortium, Nachhaltigkeitsbericht 2023 (PDF)', 'Consorzio Speck Alto Adige, Rapporto di sostenibilità 2023 (PDF)', 'Consorz Spech de Südtirol, Raport de sostenibilité 2023 (PDF)')}</a></li>
+            <li><a href="https://swz.it/suedtiroler-speck-konsortium-2024/">SWZ · {t('Bilanz 2023', 'Bilancio 2023', 'Bilanç 2023')}</a></li>
+            <li><a href="https://www.dervinschger.it/de/news/suedtiroler-speck-konsortium-zieht-bilanz-qualitaetspolitik-macht-sich-bezahlt-innovation-und-nachhaltigkeit-im-fokus-12318">Der Vinschger · {t('Bilanz 2024', 'Bilancio 2024', 'Bilanç 2024')}</a></li>
+            <li><a href="https://www.tageskarte.io/industrie/detail/engpass-bei-suedtiroler-speck-durch-corona-ausbruch-bei-toennies.html">Tageskarte (dpa) · {t('Herkunft der Schlegel 2019', 'Origine delle cosce 2019', 'Origine dles ciambes 2019')}</a></li>
+          </ul>
+        </details>
+      </div>
+    </div>
+  </Fragment>
+</StoryPage>
+<script>
+  import '../speck';
+</script>
+<style is:global>
+  :root {
+    /* Origin colours: the first slots of the validated categorical palette, plus neutral for "other". */
+    --o-de: var(--v-gala); --o-nl: var(--v-pink); --o-it: var(--v-granny); --o-usa: var(--v-fuji); --o-other: var(--ink-2);
+    --pig-ink: #e98ba3;
+    --pig-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 40'%3E%3Cpath d='M12 13c2-5 9-8 18-8h10c5 0 9 2 12 5l2-4c.5-1 2-1 2 0l.5 6c2 1.5 3.5 3.5 4 5.5h1.5c1.2 0 2 .8 2 2v3c0 1.2-.8 2-2 2h-2c-1 2.5-3 4.5-6 5.5V38c0 .6-.4 1-1 1h-4c-.6 0-1-.4-1-1v-5H22v5c0 .6-.4 1-1 1h-4c-.6 0-1-.4-1-1v-7c-3-2-5-5-5-9v-1c-3 .5-6-1-6-4 0-2 2-3 3.3-2 .8.6.5 1.7-.3 1.8-.9.1-.9 1.2.1 1.7 1.3.6 3 .2 4-1.3z'/%3E%3C/svg%3E");
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --pig-ink: #d9718c; } }
+
+  .pig { display: block; aspect-ratio: 64 / 40; background: var(--pig-ink); -webkit-mask: var(--pig-mask) center / contain no-repeat; mask: var(--pig-mask) center / contain no-repeat; transition: background-color .45s ease, opacity .45s ease; }
+  [data-o='de'] { --o: var(--o-de); } [data-o='nl'] { --o: var(--o-nl); } [data-o='it'] { --o: var(--o-it); }
+  [data-o='usa'] { --o: var(--o-usa); } [data-o='other'] { --o: var(--o-other); }
+
+  /* Herd */
+  .layer-herd { gap: clamp(8px, 2cqh, 18px); }
+  .herd { display: grid; grid-template-columns: repeat(10, 1fr); gap: clamp(3px, 1.2cqh, 10px) clamp(4px, 1.4cqw, 12px); width: min(100%, calc((100cqh - 6rem) * 1.55)); margin: 0 auto; }
+  .stage[data-step='local'] .herd .pig { opacity: .28; background-color: var(--ink-2); }
+  .stage[data-step='local'] .herd .pig.last { opacity: 1; background: linear-gradient(270deg, var(--warm) var(--fill), var(--line) var(--fill)); }
+  .stage[data-step='origin'] .herd .pig { background-color: var(--o); transition-delay: calc(var(--i) * 6ms); }
+  .herd-foot { display: grid; justify-items: center; min-height: 3.2rem; }
+  .herd-foot > * { grid-area: 1 / 1; }
+  .herd-key { margin: 0; text-align: center; font-size: .8125rem; color: var(--ink-2); }
+  .herd-key[data-on] { opacity: 0; transition: opacity .4s; }
+  .herd-key[data-on].on { opacity: 1; }
+  .herd-zoom { display: flex; align-items: center; gap: 12px; font-size: .875rem; }
+  .herd-zoom p { margin: 0; }
+  .herd-zoom b { font: 700 1.25rem var(--font-display); color: var(--warm); }
+  .herd-zoom span:not(.pig) { color: var(--ink-2); }
+  .pig.zoom { width: 76px; background: linear-gradient(270deg, var(--warm) var(--fill), var(--line) var(--fill)); }
+  .origin-key, .flow-key { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; font-size: .8125rem; }
+  .origin-key li, .flow-key li { display: inline-flex; align-items: center; gap: 6px; }
+  .origin-key i, .flow-key i { width: 11px; height: 11px; border-radius: 3px; background: var(--o); }
+
+  /* Flow */
+  .flow { display: grid; grid-template-columns: clamp(40px, 12cqw, 84px) 1fr clamp(40px, 12cqw, 84px); grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px 0; height: min(100%, 520px); width: min(100%, 640px); margin: auto; }
+  .flow-head, .flow-foot { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 12px; }
+  .flow-title { margin: 0; font-size: .8125rem; font-weight: 700; }
+  .flow-title.right { text-align: right; }
+  .flow-title span { color: var(--ink-2); font-weight: 500; }
+  .stack { display: flex; flex-direction: column; gap: 2px; min-height: 0; }
+  .stack i { flex-basis: 0; min-height: 3px; background: var(--o); border-radius: 3px; }
+  .flow-band { width: 100%; height: 100%; }
+  .flow-band path { fill: var(--o-de); opacity: .22; }
+  .flow-key { justify-content: flex-start; flex-direction: column; gap: 2px; }
+  .flow-key + .flow-key { align-items: flex-end; }
+  .flow-key + .flow-key li { flex-direction: row-reverse; }
+
+  /* History */
+  .tbar { fill: var(--line); opacity: 0; transition: opacity .5s ease; }
+  .stage[data-step='share'] .tbar { opacity: 1; }
+  .vbar.igp { fill: var(--ui-action); }
+  .stage[data-step='history'] .vbar.peak { fill: var(--warm); }
+  .chart-svg .igp-text { fill: var(--ui-action) !important; }
+
+  /* Farms */
+  .pens { display: grid; grid-template-columns: 1fr 3fr; gap: clamp(10px, 3cqw, 28px); width: min(100%, 760px); margin: 0 auto; align-items: start; }
+  .pen { padding: 10px; border: 2px solid var(--line); border-radius: 14px; }
+  .pen-title { margin: 0 0 8px; font-size: .8125rem; font-weight: 650; }
+  .pen-title b { display: block; font: 700 clamp(1.4rem, 5cqh, 2.2rem)/1 var(--font-display); color: var(--ui-action); }
+  .pen-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(10px, 2.9cqh, 24px), 1fr)); gap: 2px; }
+  .pen:first-child .pen-grid { grid-template-columns: repeat(2, minmax(0, clamp(10px, 2.9cqh, 24px))); }
+  .pen .pig.local { background: linear-gradient(270deg, var(--warm) var(--fill), var(--line) var(--fill)); }
+  .layer-farms .herd-key { margin-top: 10px; }
+
+  /* Bauernspeck: 895 pigs, one symbol each */
+  .farmer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(9px, 2.4cqh, 16px), 1fr)); gap: 2px; width: min(100%, calc((100cqh - 3rem) * 1.6)); margin: 0 auto 10px; }
+
+  /* End */
+  .pig-art { width: min(80%, 380px); margin: auto; overflow: visible; }
+  .pig-art path { fill: none; stroke: var(--pig-ink); stroke-width: .9; stroke-linejoin: round; }
+  .pig-art circle { fill: var(--pig-ink); }
+
+  .segmented.three { grid-template-columns: repeat(3, 1fr); }
+  @media (max-width: 600px) {
+    .pen { padding: 8px; }
+    .flow-key { font-size: .75rem; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .layer.enter .herd .pig, .layer.enter .pen-grid .pig { animation: trot-in .5s cubic-bezier(.2,.8,.2,1) calc(var(--i) * 9ms) backwards; }
+    .layer.enter .farmer-grid .pig { animation: trot-in .4s ease-out calc(var(--i) * 1.6ms) backwards; }
+    .layer.enter .stack i { animation: grow-down .6s cubic-bezier(.2,.8,.2,1) calc(var(--i) * 70ms) backwards; transform-origin: top; }
+    .layer.enter .flow-band path { animation: band-in .9s .3s ease-out backwards; }
+    .layer.enter .pig-art path { stroke-dasharray: 1; animation: draw-pig 1.8s ease-in-out both; }
+    .layer.enter .pig-art circle { animation: band-in .3s 1.6s backwards; }
+    .stage[data-step='local'] .herd-zoom .pig { animation: fill-in 1s .5s ease-out backwards; }
+    @keyframes trot-in { from { opacity: 0; transform: translateX(-14px) scale(.6); } }
+    @keyframes grow-down { from { transform: scaleY(0); } }
+    @keyframes band-in { from { opacity: 0; } }
+    @keyframes draw-pig { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+    @keyframes fill-in { from { --fill: 0%; } }
+  }
+  @property --fill { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+</style>

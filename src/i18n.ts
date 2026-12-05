@@ -16,12 +16,13 @@ const LADIN_NAMES: Record<string, string> = {
 
 export const langOf = (value: string | null | undefined): Lang => (value === 'it' || value === 'lld' ? value : 'de');
 export const localeOf = (lang: Lang) => (lang === 'it' ? 'it-IT' : 'de-IT');
-export type Page = 'hub' | 'tourism' | 'apples' | 'butterflies';
+export type Page = 'hub' | 'tourism' | 'apples' | 'speck' | 'butterflies';
 export const routes: Record<Page, Record<Lang, string>> = {
   butterflies: { de: '/schmetterlinge/', it: '/it/farfalle/', lld: '/lld/paoi/' },
   hub: { de: '/', it: '/it/', lld: '/lld/' },
   tourism: { de: '/tourismus/', it: '/it/turismo/', lld: '/lld/turism/' },
   apples: { de: '/aepfel/', it: '/it/mele/', lld: '/lld/pom/' },
+  speck: { de: '/speck/', it: '/it/speck/', lld: '/lld/spech/' },
 };
 export const pathOf = (lang: Lang, page: Page = 'hub') =>
   import.meta.env.BASE_URL.replace(/\/$/, '') + routes[page][lang];

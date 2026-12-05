@@ -631,3 +631,6 @@ body.hub { min-height: 100dvh; }
 .hub-preview.dots { background: #c9c1ff; display: grid; align-items: center; }
 .hub-preview .spark-dot { fill: #28205d; opacity: .22; }
 .hub-preview .spark-dot.seen { opacity: 1; }
+.hub-preview.pigs { background: #ffc2d1; display: grid; align-items: center; }
+.hub-preview .spark-pig { fill: #5b1f33; opacity: .2; }
+.hub-preview .spark-pig.last { opacity: 1; fill: #b8234d; }

@@ -3,6 +3,7 @@
 import { survey } from './butterflies';
 import apples from './data/apples.json';
 import tourism from './data/tourism.json';
+import * as speck from './speck-data';
 import { localeOf, translator, type Lang, type Page } from './i18n';
 
 
@@ -14,7 +15,7 @@ export type Story = {
   period: string;
   source: string;
   facts: Fact[];
-  preview: { kind: 'line' | 'bars' | 'dots'; values: (number | null)[] };
+  preview: { kind: 'line' | 'bars' | 'dots' | 'pigs'; values: (number | null)[] };
 };
 
 function tourismStory(lang: Lang): Story {
@@ -66,6 +67,26 @@ function applesStory(lang: Lang): Story {
   };
 }
 
+export function speckStory(lang: Lang): Story {
+  const t = translator(lang);
+  const number = new Intl.NumberFormat(localeOf(lang));
+  const decimal = new Intl.NumberFormat(localeOf(lang), { maximumFractionDigits: 1 });
+  return {
+    page: 'speck',
+    topic: t('Schweinerei!', 'Porca miseria!', 'Porcaria!'),
+    question: t('Wie viel Südtirol steckt im Speck?', 'Quanto Alto Adige c’è nello speck?', 'Tan de Südtirol él pa tl spech?'),
+    period: `${speck.igpSeries[0].year}–${speck.lastYear}`,
+    source: 'ISTAT · ' + t('Speck-Konsortium', 'Consorzio Speck', 'Consorz dl spech'),
+    facts: [
+      { value: t(`1 von ${number.format(Math.round(speck.oneIn))}`, `1 su ${number.format(Math.round(speck.oneIn))}`, `1 sön ${number.format(Math.round(speck.oneIn))}`), label: t('Speckhammen könnte von Südtiroler Schweinen stammen', 'baffe di speck potrebbe venire da maiali altoatesini', 'baffes de spech podess gní da porcí de Südtirol') },
+      { value: `${speck.speck.origin.germany} %`, label: t('der Schlegel kamen 2019 aus Deutschland', 'delle cosce nel 2019 arrivava dalla Germania', 'dles ciambes gnô tl 2019 dala Germania') },
+      { value: `${decimal.format(speck.pigsPerFarm)}`, label: t('Schweine hält ein Südtiroler Betrieb im Schnitt', 'maiali per azienda in media in Alto Adige', 'porcí tëgn n’azienda de Südtirol en media') },
+    ],
+    // Each pig symbol in the hub preview: share of all symbols that is lit.
+    preview: { kind: 'pigs', values: [speck.localShareOfSymbol] },
+  };
+}
+
 export function butterflyStory(lang: Lang): Story {
   const t = translator(lang);
   return {
@@ -80,7 +101,7 @@ export function butterflyStory(lang: Lang): Story {
 }
 
 /** All stories in reading order. */
-export const storiesFor = (lang: Lang): Story[] => [tourismStory(lang), applesStory(lang), butterflyStory(lang)];
+export const storiesFor = (lang: Lang): Story[] => [tourismStory(lang), applesStory(lang), speckStory(lang), butterflyStory(lang)];
 
 /** The story to suggest after `page`; wraps around to the first. */
 export function nextStory(lang: Lang, page: Story['page']) {
