@@ -41,7 +41,7 @@ const next = nextStory(lang, page);
   <meta name="theme-color" content="#0e1512" media="(prefers-color-scheme: dark)" />
   <meta name="description" content={description} />
   <title>{title} · {site}</title>
-  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="icon" href={import.meta.env.BASE_URL.replace(/\/$/, '') + '/icon.svg'} type="image/svg+xml" />
   <link rel="alternate" hreflang="de" href={pathOf('de', page)} />
   <link rel="alternate" hreflang="it" href={pathOf('it', page)} />
   <link rel="alternate" hreflang="lld" href={pathOf('lld', page)} />

@@ -5,7 +5,7 @@ import '@fontsource-variable/inter';
 import '../styles/global.css';
 import { geoMercator, geoPath } from 'd3-geo';
 import outline from '../data/province-outline.json';
-import { pathOf, routes, translator, type Lang } from '../i18n';
+import { pathOf, translator, type Lang } from '../i18n';
 import { storiesFor } from '../stories';
 
 interface Props { lang: Lang }
@@ -52,10 +52,10 @@ const sources = [...new Set(stories.flatMap((story) => story.source.split(' · '
   <meta name="theme-color" content="#0e1512" media="(prefers-color-scheme: dark)" />
   <meta name="description" content={t('Datengeschichten über Südtirol, erzählt aus offenen Daten.', 'Storie di dati sull’Alto Adige, raccontate con dati aperti.', 'Stories de dac sön Südtirol, cuntades cun dac davèrc.')} />
   <title>{site}</title>
-  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-  <link rel="alternate" hreflang="de" href={routes.hub.de} />
-  <link rel="alternate" hreflang="it" href={routes.hub.it} />
-  <link rel="alternate" hreflang="lld" href={routes.hub.lld} />
+  <link rel="icon" href={import.meta.env.BASE_URL.replace(/\/$/, '') + '/icon.svg'} type="image/svg+xml" />
+  <link rel="alternate" hreflang="de" href={pathOf('de')} />
+  <link rel="alternate" hreflang="it" href={pathOf('it')} />
+  <link rel="alternate" hreflang="lld" href={pathOf('lld')} />
 </head>
 <body class="hub">
   <header class="site-header">
@@ -65,9 +65,9 @@ const sources = [...new Set(stories.flatMap((story) => story.source.split(' · '
         <span>{site}</span>
       </a>
       <nav class="lang" aria-label={t('Sprache', 'Lingua', 'Lingaz')}>
-        <a href={routes.hub.de} lang="de" aria-current={lang === 'de' ? 'page' : undefined}>DE</a>
-        <a href={routes.hub.it} lang="it" aria-current={lang === 'it' ? 'page' : undefined}>IT</a>
-        <a href={routes.hub.lld} lang="lld" title="Ladin" aria-current={lang === 'lld' ? 'page' : undefined}>LAD</a>
+        <a href={pathOf('de')} lang="de" aria-current={lang === 'de' ? 'page' : undefined}>DE</a>
+        <a href={pathOf('it')} lang="it" aria-current={lang === 'it' ? 'page' : undefined}>IT</a>
+        <a href={pathOf('lld')} lang="lld" title="Ladin" aria-current={lang === 'lld' ? 'page' : undefined}>LAD</a>
       </nav>
     </div>
   </header>

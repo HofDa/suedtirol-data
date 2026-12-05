@@ -23,7 +23,8 @@ export const routes: Record<Page, Record<Lang, string>> = {
   tourism: { de: '/tourismus/', it: '/it/turismo/', lld: '/lld/turism/' },
   apples: { de: '/aepfel/', it: '/it/mele/', lld: '/lld/pom/' },
 };
-export const pathOf = (lang: Lang, page: Page = 'hub') => routes[page][lang];
+export const pathOf = (lang: Lang, page: Page = 'hub') =>
+  import.meta.env.BASE_URL.replace(/\/$/, '') + routes[page][lang];
 export const nameOf = (place: Place, id: string, lang: Lang) =>
   lang === 'lld' ? LADIN_NAMES[id] ?? place.de : place[lang];
 export const translator = (lang: Lang) => (de: string, it: string, lld: string) =>
