@@ -253,6 +253,23 @@ const steps: Step[] = [
     text: t('Sieh nach, wie viel Obst- und Weinbau es in jeder Gemeinde gibt, und lade die Daten als CSV.', 'Scopri quanta frutticoltura e viticoltura c’è in ogni comune e scarica i dati in CSV.', 'Ciara cotan de früt y de vigna che al é te vigni comun y tol jö i dac sciöche CSV.') },
 ];
 const list = Object.keys(places).map((id) => [id, name(id)] as const).sort((a, b) => a[1].localeCompare(b[1], lang === 'lld' ? 'de' : lang));
+/* ---------- Readable marks (hover, or press and hold) ---------- */
+const tonnes = (v: number) => `${number.format(Math.round(v))} t`;
+const provNote = (year: number) => (provisional.includes(year) ? t('vorläufig', 'provvisorio', 'provisori') : undefined);
+const seriesColour: Record<string, string> = { gala: 'var(--v-gala)', pink: 'var(--v-pink)', granny: 'var(--v-granny)', golden: 'var(--v-golden)', red: 'var(--v-red)', club: 'var(--v-club)', fuji: 'var(--v-fuji)', avg: 'var(--ink)' };
+const varietyRows = (year: number) => JSON.stringify(lines
+  .map((l) => ({ l, v: share(year, l.keys) }))
+  .sort((a, b) => b.v - a.v)
+  .map(({ l, v }) => [seriesColour[l.key], l.label, `${decimal.format(v)} %`]));
+const varietyStep = vYears.length > 1 ? vx(vYears[1]) - vx(vYears[0]) : 20;
+const payoutRows = (year: number) => JSON.stringify(priceLines
+  .map((l) => ({ l, p: l.points.find((p) => p.year === year) }))
+  .filter(({ p }) => p?.value != null)
+  .sort((a, b) => b.p!.value - a.p!.value)
+  .map(({ l, p }) => [seriesColour[l.key], l.label, `${priceFormat.format(p!.value)} ct`]));
+const payoutStep = px(pYears[1]) - px(pYears[0]);
+const ctKg = t('ct/kg', 'cent/kg', 'ct/kg');
+
 ---
 <StoryPage
   lang={lang}
@@ -263,32 +280,35 @@ const list = Object.keys(places).map((id) => [id, name(id)] as const).sort((a, b
 >
   <Fragment slot="stage">
     <div class="layer layer-italy" aria-hidden="true">
-      <div class="share-rows">
+      <div class="apple-shares">
         {[
           { label: t('Apfelfläche Italiens', 'Superficie a melo in Italia', 'Superfice da pom dl’Italia'), value: shareArea, total: ha(italy.area[iFinal]!) },
           { label: t('Apfelernte Italiens', 'Raccolto di mele in Italia', 'Racoiüda de pom dl’Italia'), value: shareHarvest, total: mioT(italy.harvest[iFinal]!) },
         ].map((row, i) => (
-          <div class="share-row" style={`--w:${row.value / 100};--i:${i}`}>
-            <p class="share-label">{row.label} <span>· {row.total}</span></p>
-            <div class="share-track"><span class="share-bz"><b>{t('Südtirol', 'Alto Adige', 'Südtirol')} {whole.format(row.value)} %</b></span><span class="share-rest">{t('übriges Italien', 'resto d’Italia', 'rest dl’Italia')}</span></div>
-          </div>
+          <figure class="apple-share" style={`--i:${i}`}>
+            <figcaption>{row.label}<span>{row.total}</span></figcaption>
+            <div class="apple-grid">{Array.from({ length: 100 }, (_, j) => <i class:list={['apple', { bz: j < Math.round(row.value) }]} style={`--j:${j}`}></i>)}</div>
+            <p class="apple-share-value"><b>{whole.format(row.value)} %</b> {t('Südtirol', 'Alto Adige', 'Südtirol')}</p>
+          </figure>
         ))}
       </div>
+      <p class="apple-key"><i class="apple bz"></i> {t('1 Apfel = 1 % · grün: Südtirol', '1 mela = 1 % · in verde: Alto Adige', '1 pom = 1 % · vërt: Südtirol')}</p>
     </div>
 
     <div class="layer layer-yield" aria-hidden="true">
-      <div class="yield-bars">
+      <div class="fields">
         {[
           { label: t('Südtirol', 'Alto Adige', 'Südtirol'), value: yieldBz, cls: 'bz' },
           { label: t('übriges Italien', 'resto d’Italia', 'rest dl’Italia'), value: yieldRest, cls: '' },
-        ].map((row) => (
-          <div class={`yield ${row.cls}`} style={`--h:${row.value / (yieldBz * 1.1)}`}>
-            <strong>{whole.format(row.value)} <small>t/ha</small></strong>
-            <span class="yield-bar"></span>
-            <p>{row.label}</p>
-          </div>
+        ].map((row, i) => (
+          <figure class={`field ${row.cls}`} style={`--i:${i}`}>
+            <p class="field-value"><b>{whole.format(row.value)}</b> t/ha</p>
+            <div class="field-plot">{Array.from({ length: 36 }, (_, j) => <i class:list={['apple', { on: j < Math.round(row.value / 2) }]} style={`--j:${j}`}></i>)}</div>
+            <figcaption>{row.label}</figcaption>
+          </figure>
         ))}
       </div>
+      <p class="apple-key"><i class="apple bz"></i> {t('1 Apfel = 2 Tonnen · ein Feld = 1 Hektar', '1 mela = 2 tonnellate · un campo = 1 ettaro', '1 pom = 2 tonas · n ciamp = 1 ettar')}</p>
     </div>
 
     <div class="layer layer-map" id="story-map-slot">
@@ -297,14 +317,14 @@ const list = Object.keys(places).map((id) => [id, name(id)] as const).sort((a, b
     </div>
 
     <div class="layer layer-harvest" aria-hidden="true">
-      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg">
+      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg" data-readout="x">
         {[0.4e6, 0.8e6, 1.2e6].map((v) => <g class="grid"><line x1={L} x2={R} y1={hy(v)} y2={hy(v)} /></g>)}
         <line class="baseline" x1={L} x2={R} y1={B} y2={B} />
         {years.map((year, i) => {
           const value = province.harvest[i];
           const extreme = year === harvestMax.year ? 'max' : year === harvestMin.year ? 'min' : '';
           if (value == null) return <text class="gap-label" x={bx(i) + bw / 2} y={B - 6}>–</text>;
-          return <rect class={`vbar ${extreme} ${provisional.includes(year) ? 'prov' : ''}`} style={`--i:${i}`} x={bx(i)} width={bw} y={hy(value)} height={B - hy(value)} rx="3" />;
+          return <rect class={`vbar ${extreme} ${provisional.includes(year) ? 'prov' : ''}`} style={`--i:${i}`} x={bx(i)} width={bw} y={hy(value)} height={B - hy(value)} rx="3" data-tip-label={year} data-tip={tonnes(value)} data-tip-sub={provNote(year) ?? t('Apfelernte Südtirol', 'raccolto di mele in Alto Adige', 'racoiüda de pom te Südtirol')} />;
         })}
         {yearLabels.map((year) => <text class="xlabel" x={bx(years.indexOf(year)) + bw / 2} y={B + 22}>{year}</text>)}
         {[0.4e6, 0.8e6, 1.2e6].map((v) => <text class="ylabel" x={L - 8} y={hy(v) + 5}>{decimal.format(v / 1e6)}</text>)}
@@ -320,14 +340,14 @@ const list = Object.keys(places).map((id) => [id, name(id)] as const).sort((a, b
     </div>
 
     <div class="layer layer-area" aria-hidden="true">
-      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg">
+      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg" data-readout="x">
         {[5000, 10000, 15000, 20000].map((v) => <g class="grid"><line x1={L} x2={R} y1={ay(v)} y2={ay(v)} /></g>)}
         <line class="baseline" x1={L} x2={R} y1={B} y2={B} />
         {years.map((year, i) => {
           const value = province.area[i];
           if (value == null) return <text class="gap-label" x={bx(i) + bw / 2} y={B - 6}>–</text>;
           const cls = year === areaPeak.year ? 'max' : year === areaLatest.year ? 'min' : '';
-          return <rect class={`vbar ${cls} ${provisional.includes(year) ? 'prov' : ''}`} style={`--i:${i}`} x={bx(i)} width={bw} y={ay(value)} height={B - ay(value)} rx="3" />;
+          return <rect class={`vbar ${cls} ${provisional.includes(year) ? 'prov' : ''}`} style={`--i:${i}`} x={bx(i)} width={bw} y={ay(value)} height={B - ay(value)} rx="3" data-tip-label={year} data-tip={ha(value)} data-tip-sub={provNote(year) ?? t('Apfelfläche Südtirol', 'superficie a melo in Alto Adige', 'superfice da pom te Südtirol')} />;
         })}
         {yearLabels.map((year) => <text class="xlabel" x={bx(years.indexOf(year)) + bw / 2} y={B + 22}>{year}</text>)}
         {[5000, 10000, 15000, 20000].map((v) => <text class="ylabel" x={L - 8} y={ay(v) + 5}>{number.format(v / 1000)}</text>)}
@@ -340,7 +360,7 @@ const list = Object.keys(places).map((id) => [id, name(id)] as const).sort((a, b
     </div>
 
     <div class="layer layer-varieties" aria-hidden="true">
-      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg varieties">
+      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg varieties" data-readout="x">
         {[10, 20, 30, 40].map((v) => (
           <g class="grid"><line x1={L} x2={R - 150} y1={vy(v)} y2={vy(v)} /><text class="ylabel" x={L - 8} y={vy(v) + 5}>{v}</text></g>
         ))}
@@ -348,6 +368,11 @@ const list = Object.keys(places).map((id) => [id, name(id)] as const).sort((a, b
         <text class="yunit" x={L - 8} y={T - 16}>%</text>
         {[firstV, 2014, 2019, lastV].map((year) => <text class="xlabel" x={vx(year)} y={B + 22} text-anchor={year === lastV ? 'end' : undefined}>{year}</text>)}
         <text class="note-gap" x={(vx(2020) + vx(2022)) / 2} y={vy(36)} text-anchor="middle">{t('keine Daten', 'nessun dato', 'degügn dac')}</text>
+        {vYears.map((year) => (
+          <g class="hit-col" data-tip-label={`${year} · ${t('Anteil an der Apfelfläche', 'quota della superficie', 'pert dla superfice')}`} data-tip-rows={varietyRows(year)}>
+            <rect x={vx(year) - varietyStep / 2} y={T} width={varietyStep} height={B - T} />
+          </g>
+        ))}
         {lines.map((l) => (
           <g class={`series ${l.key}`}>
             <path d={l.d} pathLength="1" />
@@ -373,11 +398,16 @@ const list = Object.keys(places).map((id) => [id, name(id)] as const).sort((a, b
     </div>
 
     <div class="layer layer-payout" aria-hidden="true">
-      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg prices-chart">
+      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg prices-chart" data-readout="x">
         {[25, 50, 75, 100].map((v) => <g class="grid"><line x1={L} x2={R - 150} y1={py(v)} y2={py(v)} /></g>)}
         <line class="baseline" x1={L} x2={R - 150} y1={B} y2={B} />
         {[pYears[0], 2012, 2016, 2019, priceYear].map((year) => <text class="xlabel" x={px(year)} y={B + 22} text-anchor={year === priceYear ? 'end' : undefined}>{year}</text>)}
         <text class="note-gap" x={(px(2019) + px(2022)) / 2} y={py(100)} text-anchor="middle">{t('keine Daten', 'nessun dato', 'degügn dac')}</text>
+        {pYears.map((year) => (
+          <g class="hit-col" data-tip-label={`${t('Ernte', 'Raccolto', 'Racoiüda')} ${year} · ${ctKg}`} data-tip-rows={payoutRows(year)}>
+            <rect x={px(year) - payoutStep / 2} y={T} width={payoutStep} height={B - T} />
+          </g>
+        ))}
         {priceLines.map((l) => (
           <g class={`pline ${l.key}`}>
             <path d={l.d} pathLength="1" />
@@ -396,12 +426,12 @@ const list = Object.keys(places).map((id) => [id, name(id)] as const).sort((a, b
     </div>
 
     <div class="layer layer-revenue" aria-hidden="true">
-      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg">
+      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg" data-readout="x">
         {[10000, 20000, 30000, 40000].map((v) => <g class="grid"><line x1={L} x2={R} y1={ry(v)} y2={ry(v)} /></g>)}
         <line class="baseline" x1={L} x2={R} y1={B} y2={B} />
         {revenue.map((r, i) => r.value == null
           ? <text class="gap-label" x={rx(i) + rw / 2} y={B - 6}>–</text>
-          : <rect class={`vbar ${r.year === revenueLatest.year ? 'max' : ''}`} style={`--i:${i}`} x={rx(i)} width={rw} y={ry(r.value)} height={B - ry(r.value)} rx="3" />)}
+          : <rect class={`vbar ${r.year === revenueLatest.year ? 'max' : ''}`} style={`--i:${i}`} x={rx(i)} width={rw} y={ry(r.value)} height={B - ry(r.value)} rx="3" data-tip-label={r.year} data-tip={`${number.format(Math.round(r.value / 100) * 100)} €/ha`} data-tip-sub={`⌀ ${priceFormat.format(r.price)} ${ctKg}`} />)}
         {revenue.map((r, i) => <text class="xlabel" x={rx(i) + rw / 2} y={B + 22}>’{String(r.year).slice(2)}</text>)}
         {[10000, 20000, 30000, 40000].map((v) => <text class="ylabel" x={L - 8} y={ry(v) + 5}>{number.format(v / 1000)}</text>)}
         <text class="yunit" x={L - 8} y={T - 16}>{t('Tsd. €/ha', 'mila €/ha', 'mile €/ha')}</text>

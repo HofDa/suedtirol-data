@@ -87,6 +87,17 @@ for (const [i, value] of data.provincial.entries()) {
 }
 const area = `${line}L${sx(latest)},${B}L${sx(first)},${B}Z`;
 const gridValues = [10e6, 20e6, 30e6, 40e6];
+const nightsWord = t('Übernachtungen', 'pernottamenti', 'pernotamënc');
+const signed = new Intl.NumberFormat(locale, { maximumFractionDigits: 1, signDisplay: 'exceptZero' });
+const changeText = (i: number) => {
+  const value = data.provincial[i];
+  let j = i - 1;
+  while (j >= 0 && data.provincial[j] == null) j--;
+  const before = j >= 0 ? data.provincial[j] : null;
+  if (value == null || before == null) return '';
+  return `${signed.format((value / before - 1) * 100)} % ${t('zu', 'rispetto al', 'cun le')} ${years[j]}`;
+};
+const step = sx(first + 1) - sx(first);
 const trend = { first, latest, L, R, W, values: data.provincial, x: years.map(sx), y: data.provincial.map((v) => (v == null ? null : sy(v))) };
 
 /* ---------- The story ---------- */
@@ -143,7 +154,7 @@ const position = (year: number) => (year - first) / (latest - first);
 >
   <Fragment slot="stage">
         <div class="layer layer-trend" aria-hidden="true">
-          <svg viewBox={`0 0 ${W} ${H}`} class="trend">
+          <svg viewBox={`0 0 ${W} ${H}`} class="trend" data-readout="x" data-limit={first}>
             <defs>
               <clipPath id="reveal"><rect id="reveal-rect" x="0" y="0" width={W} height={H} /></clipPath>
               <linearGradient id="area-fill" x1="0" x2="0" y1="0" y2="1">
@@ -175,6 +186,14 @@ const position = (year: number) => (year - first) / (latest - first);
               <circle cx={sx(2020)} cy={sy(v2020)} r="6" />
               <text x={sx(2020) - 12} y={sy(v2020) + 5} text-anchor="end">{t('Pandemie', 'Pandemia', 'Pandemia')}</text>
             </g>
+            <g class="hits">
+              {years.map((year, i) => data.provincial[i] == null ? null : (
+                <g class="hit-col" data-key={year} data-tip-label={year} data-tip={`${number.format(data.provincial[i]!)} ${nightsWord}`} data-tip-sub={changeText(i)}>
+                  <rect x={sx(year) - step / 2} y={T} width={step} height={B - T} />
+                  <circle class="read-dot" cx={sx(year)} cy={sy(data.provincial[i]!)} r="6" />
+                </g>
+              ))}
+            </g>
             <g class="head" id="trend-head"><circle r="7" /><text id="trend-head-label" y="-16" text-anchor="middle"></text></g>
           </svg>
           <script is:inline type="application/json" id="trend-data" set:html={JSON.stringify(trend)}></script>
@@ -191,12 +210,12 @@ const position = (year: number) => (year - first) / (latest - first);
         </div>
 
         <div class="layer layer-bars" aria-hidden="true">
-          <div class="bars" style={`--avg:${growthScale(provincialGrowth)}`}>
+          <div class="bars" data-readout="xy" style={`--avg:${growthScale(provincialGrowth)}`}>
             <span class="avg-line"><em>{t('Südtirol', 'Alto Adige', 'Südtirol')} +{whole.format(provincialGrowth)} %</em></span>
             {[...growthTop, null, ...growthBottom].map((row, index) => row == null
               ? <div class="bar-gap">···</div>
               : (
-                <div class={`bar-row${index === 0 ? ' top' : ''}`} style={`--i:${index}`}>
+                <div class={`bar-row${index === 0 ? ' top' : ''}`} style={`--i:${index}`} data-tip-label={row.name} data-tip={`${row.change > 0 ? '+' : ''}${whole.format(row.change)} % ${t(`seit ${baseYear}`, `dal ${baseYear}`, `dal ${baseYear}`)}`} data-tip-sub={`${number.format(row.from)} → ${number.format(row.to)} ${nightsWord}`}>
                   <span class="bar-name">{row.name}</span>
                   <span class="bar-track"><span class={`bar${row.change < 0 ? ' neg' : ''}`} style={`--a:${growthScale(Math.min(0, row.change))};--b:${growthScale(Math.max(0, row.change))}`}></span></span>
                   <span class="bar-value">{row.change > 0 ? '+' : ''}{whole.format(row.change)} %</span>

@@ -1,0 +1,378 @@
+---
+import land from '../data/land.json';
+import { localeOf, nameOf, translator, type Lang } from '../i18n';
+import MunicipalMap from './MunicipalMap.astro';
+import StoryPage, { type Step } from './StoryPage.astro';
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const t = translator(lang);
+const locale = localeOf(lang);
+const number = new Intl.NumberFormat(locale);
+const whole = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
+const decimal = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+const oneDecimal = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+type Place = (typeof land.places)[keyof typeof land.places];
+const places = land.places as Record<string, Place>;
+const ids = Object.keys(places);
+const name = (id: string) => nameOf(places[id], id, lang);
+const ha = (value: number) => `${number.format(Math.round(value))} ha`;
+const euro = (value: number) => `${number.format(Math.round(value))} €`;
+const perM2 = (value: number) => `${number.format(Math.round(value))} €/m²`;
+const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+
+/* ---------- Land take (ISPRA/SNPA) ---------- */
+const { soil } = land;
+const soilYear = soil.year;
+const province = soil.province;
+const population = sum(ids.map((id) => places[id].population));
+const perHead = (province.consumed * 1e4) / population;
+const bozen = places['021008'];
+const perHeadBozen = (bozen.soil.consumed * 1e4) / bozen.population;
+const netSince = sum(province.net);
+const firstYear = soil.periods[0][0];
+const pace = soil.periods.map(([from, to], i) => ({ from, to, net: province.net[i], gross: province.gross[i], restored: province.restored[i], perYear: province.net[i] / (to - from) }));
+const peak = pace.reduce((a, b) => (b.perYear > a.perYear ? b : a));
+const lastPace = pace.at(-1)!;
+const PITCH = 0.714; // 105 m × 68 m in hectares
+const pitches = Math.round(lastPace.net / PITCH);
+const daysPerPitch = 365 / (lastPace.net / PITCH);
+const growth = (id: string) => sum(places[id].soil.net);
+const byGrowth = [...ids].sort((a, b) => growth(b) - growth(a));
+const byShare = [...ids].sort((a, b) => places[b].soil.share - places[a].soil.share);
+const underTwo = ids.filter((id) => places[id].soil.share < 2).length;
+
+/* ---------- Apartment values (ASTAT / Agenzia del Territorio) and wages (ASTAT / INPS) ---------- */
+const { prices, wages } = land;
+const median = wages.median.at(-1)!;
+const wageYear = wages.years.at(-1)!;
+const FLAT = 70; // m²
+const wageYears = (pricePerM2: number) => (pricePerM2 * FLAT) / median;
+const top = (id: string) => places[id].value.central[1];
+const byPrice = [...ids].sort((a, b) => top(b) - top(a));
+const cheapest = top(byPrice.at(-1)!);
+const cheapestIds = byPrice.filter((id) => top(id) === cheapest);
+const over4000 = ids.filter((id) => top(id) >= 4000).length;
+const provinceTop = prices.province.central[1];
+const iFirst = 0;
+const iLast = prices.years.length - 1;
+const othersRise = (prices.others[iLast][1] / prices.others[iFirst][1] - 1) * 100;
+const bozenRise = (prices.bozen[iLast][1] / prices.bozen[iFirst][1] - 1) * 100;
+const i2018 = prices.years.indexOf(wages.years[0]);
+const change = (a: number, b: number) => (b / a - 1) * 100;
+const race = [
+  { key: 'wage', label: t('Bruttolohn (Median)', 'Retribuzione lorda (mediana)', 'Paiamënt brut (mediana)'), value: change(wages.median[0], median), from: euro(wages.median[0]), to: euro(median) },
+  { key: 'others', label: t('Wohnung, ohne Bozen', 'Casa, fuori Bolzano', 'Ćiasa, fora de Balsan'), value: change(prices.others[i2018][1], prices.others[iLast][1]), from: perM2(prices.others[i2018][1]), to: perM2(prices.others[iLast][1]) },
+  { key: 'bozen', label: t('Wohnung, Bozen', 'Casa, Bolzano', 'Ćiasa, Balsan'), value: change(prices.bozen[i2018][1], prices.bozen[iLast][1]), from: perM2(prices.bozen[i2018][1]), to: perM2(prices.bozen[iLast][1]) },
+];
+const raceMax = Math.max(...race.map((r) => r.value));
+const signed = (v: number) => `${v >= 0 ? '+' : '−'}${decimal.format(Math.abs(v))} %`;
+
+/* ---------- Pictograms ---------- */
+// 100 cells = the whole area; the last sealed cell is filled in part.
+const shareCells = (share: number) => Array.from({ length: 100 }, (_, j) => Math.max(0, Math.min(1, share - j)));
+const shareRows = [
+  { label: t('Südtirol', 'Alto Adige', 'Südtirol'), value: province.share, total: ha(province.consumed), cls: 'bz' },
+  { label: t('Italien', 'Italia', 'Italia'), value: soil.italy.share, total: ha(soil.italy.consumed), cls: '' },
+];
+// Per-head squares drawn to scale (side ∝ √area), with a 70 m² flat for reference.
+const plotScale = 230 / Math.sqrt(perHead);
+const plots = [
+  { key: 'bz', label: t('Südtirol', 'Alto Adige', 'Südtirol'), value: perHead },
+  { key: 'city', label: name('021008'), value: perHeadBozen },
+].map((p) => ({ ...p, side: Math.sqrt(p.value) * plotScale, metres: Math.sqrt(p.value) }));
+const flatSide = Math.sqrt(FLAT) * plotScale;
+const wageRows = [
+  { id: '021026', value: top('021026') },
+  { id: '021061', value: top('021061') },
+  { id: '021008', value: top('021008') },
+  { id: '', value: provinceTop },
+  { id: '021088', value: top('021088') },
+].map((r) => ({ ...r, label: r.id ? name(r.id) : t('Landesschnitt', 'Media provinciale', 'Media provinziala'), years: wageYears(r.value) }));
+const notes = (years: number) => Array.from({ length: Math.ceil(years) }, (_, j) => Math.min(1, years - j));
+
+/* ---------- Chart geometry ---------- */
+const W = 640, H = 400, L = 64, R = 624, T = 40, B = 352;
+// Pace: one bar per ISPRA period, as wide as the period, as high as the net increase per year.
+const pMax = 225;
+const lastSoil = soil.periods.at(-1)![1];
+const sx = (year: number) => L + ((year - firstYear) / (lastSoil - firstYear)) * (R - L);
+const sy = (v: number) => B - (v / pMax) * (B - T);
+const perYearText = (v: number) => `${decimal.format(v)} ${t('ha pro Jahr', 'ha l’anno', 'ha al ann')}`;
+// Price trend 2003–2024 (yearly mean of the two half-years).
+const tMax = 6000;
+const TR = R;
+const tx = (year: number) => L + ((year - prices.years[0]) / (prices.years.at(-1)! - prices.years[0])) * (TR - L);
+const ty = (v: number) => B - (v / tMax) * (B - T);
+const trendLines = [
+  { key: 'bozen', label: name('021008'), values: prices.bozen },
+  { key: 'others', label: t('andere Gemeinden', 'altri comuni', 'atri comuns'), values: prices.others },
+].map((l) => ({ ...l, d: l.values.map(([, max], i) => `${i ? 'L' : 'M'}${tx(prices.years[i]).toFixed(1)},${ty(max).toFixed(1)}`).join(''), last: l.values.at(-1)![1] }));
+const trendStep = tx(prices.years[1]) - tx(prices.years[0]);
+const trendColour: Record<string, string> = { bozen: 'var(--warm)', others: 'var(--accent)' };
+const trendRows = (i: number) => JSON.stringify(trendLines.map((l) => [trendColour[l.key], l.label, `${number.format(l.values[i][0])}–${number.format(l.values[i][1])} €`]));
+const i2021 = prices.years.indexOf(2021);
+
+/* ---------- The story ---------- */
+const steps: Step[] = [
+  { id: 'start', layer: 'share', kicker: t('Versiegelter Boden', 'Suolo consumato', 'Tera sigilada'), big: `${oneDecimal.format(province.share)} %`,
+    text: t(`der Landesfläche Südtirols sind verbaut: Häuser, Straßen, Parkplätze, Gewerbe- und Lagerflächen, zusammen ${ha(province.consumed)} (${soilYear}). In ganz Italien sind es ${oneDecimal.format(soil.italy.share)} %.`,
+      `della superficie dell’Alto Adige è consumata: case, strade, parcheggi, aree produttive e di deposito, in tutto ${ha(province.consumed)} (${soilYear}). In Italia è il ${oneDecimal.format(soil.italy.share)}%.`,
+      `dla superfice de Südtirol é fabricada: ćiases, strades, parchegs, zones produtives y de deposit, adöm ${ha(province.consumed)} (${soilYear}). Te döta l’Italia él le ${oneDecimal.format(soil.italy.share)} %.`) },
+  { id: 'perhead', layer: 'plots', kicker: t('Pro Kopf', 'Pro capite', 'Por persona'), big: `${whole.format(perHead)} m²`,
+    text: t(`versiegelten Boden gibt es für jede Einwohnerin und jeden Einwohner, ein Quadrat von etwa ${whole.format(Math.sqrt(perHead))} × ${whole.format(Math.sqrt(perHead))} Metern. In der dicht gebauten Stadt ${name('021008')} sind es ${whole.format(perHeadBozen)} m².`,
+      `di suolo consumato ci sono per ogni abitante: un quadrato di circa ${whole.format(Math.sqrt(perHead))} × ${whole.format(Math.sqrt(perHead))} metri. Nella città compatta di ${name('021008')} sono ${whole.format(perHeadBozen)} m².`,
+      `de tera fabricada él por vigni abitant, n cuadrat de che ${whole.format(Math.sqrt(perHead))} × ${whole.format(Math.sqrt(perHead))} metri. Tla cité de ${name('021008')}, fabricada fit, él ${whole.format(perHeadBozen)} m².`) },
+  { id: 'valleys', layer: 'map', kicker: t('Wo gebaut ist', 'Dove si è costruito', 'Olà ch’al é fabriché'), big: `${whole.format(bozen.soil.share)} %`,
+    text: t(`der Gemeindefläche von ${name('021008')} sind versiegelt, in ${name(byShare[1])} ${whole.format(places[byShare[1]].soil.share)} %. Dunkel werden die Talböden an Etsch und Eisack. In ${underTwo} Berggemeinden sind es weniger als 2 %.`,
+      `del territorio di ${name('021008')} è consumato, a ${name(byShare[1])} il ${whole.format(places[byShare[1]].soil.share)}%. Più scuri i fondovalle lungo Adige e Isarco. In ${underTwo} comuni di montagna si resta sotto il 2%.`,
+      `dla superfice de ${name('021008')} é fabricada, a ${name(byShare[1])} le ${whole.format(places[byShare[1]].soil.share)} %. Plü scürs é i fonz dla val ladefora l’Adesc y l’Isarch. Te ${underTwo} comuns de munt él manco co le 2 %.`),
+    attrs: { 'data-measure': 'share' } },
+  { id: 'pace', layer: 'pace', kicker: t(`Seit ${firstYear}`, `Dal ${firstYear}`, `Dal ${firstYear}`), big: `+${ha(netSince)}`,
+    text: t(`Boden wurden seit ${firstYear} neu versiegelt, abzüglich dessen, was wieder entsiegelt wurde. Am schnellsten ging es ${peak.from}–${peak.to}: ${ha(peak.net)} in einem Jahr.`,
+      `di suolo sono stati consumati dal ${firstYear}, al netto delle superfici ripristinate. Il ritmo più alto nel ${peak.from}–${peak.to}: ${ha(peak.net)} in un anno.`,
+      `de tera é gnüda fabricada dal ${firstYear} incà, zënza chë che é gnüda renaturalisada. Le plü debota él jü tl ${peak.from}–${peak.to}: ${ha(peak.net)} te n ann.`) },
+  { id: 'pitches', layer: 'pitches', kicker: `${lastPace.from}–${lastPace.to}`, big: t(`alle ${whole.format(daysPerPitch)} Tage`, `ogni ${whole.format(daysPerPitch)} giorni`, `vigni ${whole.format(daysPerPitch)} dis`),
+    text: t(`ein Fußballfeld: So schnell wuchs die versiegelte Fläche zuletzt. ${ha(lastPace.net)} in einem Jahr, das sind ${pitches} Spielfelder.`,
+      `un campo da calcio: a questo ritmo è cresciuto il suolo consumato nell’ultimo anno. ${ha(lastPace.net)} in dodici mesi, cioè ${pitches} campi.`,
+      `n ciamp da balú: tan debota é la tera fabricada cresciüda tl ultim ann. ${ha(lastPace.net)} te n ann, ch’é ${pitches} ciamps.`) },
+  { id: 'growth', layer: 'map', kicker: t('Die größten Zuwächse', 'Gli aumenti maggiori', 'I aumënc plü gragn'), big: `+${ha(growth(byGrowth[0]))}`,
+    text: t(`neu versiegelt seit ${firstYear}: Kein Ort wuchs stärker als ${name(byGrowth[0])}, vor ${name(byGrowth[1])} (+${ha(growth(byGrowth[1]))}), ${name(byGrowth[2])} und ${name(byGrowth[3])}.`,
+      `consumati in più dal ${firstYear}: nessun comune è cresciuto quanto ${name(byGrowth[0])}, davanti a ${name(byGrowth[1])} (+${ha(growth(byGrowth[1]))}), ${name(byGrowth[2])} e ${name(byGrowth[3])}.`,
+      `fabricá de plü dal ${firstYear}: degügn comun n’é cresciü tan co ${name(byGrowth[0])}, dant da ${name(byGrowth[1])} (+${ha(growth(byGrowth[1]))}), ${name(byGrowth[2])} y ${name(byGrowth[3])}.`),
+    attrs: { 'data-measure': 'growth', 'data-focus': byGrowth.slice(0, 10).join(' ') } },
+  { id: 'price', layer: 'map', kicker: t(`Wohnen ${prices.year}`, `Abitare ${prices.year}`, `Ste ${prices.year}`), big: perM2(provinceTop), tone: 'warm',
+    text: t(`kostet eine Wohnung in sehr gutem Zustand im Ortskern im Landesschnitt, im oberen Bereich der Marktwerte. In ${over4000} von ${ids.length} Gemeinden liegt dieser Wert bei 4.000 € oder mehr.`,
+      `costa in media provinciale un’abitazione in ottimo stato in zona centrale, al valore massimo di mercato. In ${over4000} comuni su ${ids.length} questo valore arriva a 4.000 € o più.`,
+      `costa en media provinziala na ćiasa en ota condiziun tl zënter dl paîsc, al valur de marcé plü alt. Te ${over4000} comuns sön ${ids.length} rovel chësc valur a 4.000 € o deplü.`),
+    attrs: { 'data-measure': 'price' } },
+  { id: 'dear', layer: 'map', kicker: t('Die teuersten Orte', 'I comuni più cari', 'I comuns plü ciars'), big: perM2(top(byPrice[0])), tone: 'warm',
+    text: t(`in ${name(byPrice[0])}, gefolgt von ${name(byPrice[1])} und ${name(byPrice[2])}: Am teuersten wohnt man in den Tourismusorten der Dolomiten. Am günstigsten sind ${cheapestIds.map(name).join(', ')} mit ${perM2(cheapest)}.`,
+      `a ${name(byPrice[0])}, seguita da ${name(byPrice[1])} e ${name(byPrice[2])}: le case più care sono nelle località turistiche delle Dolomiti. Le meno care a ${cheapestIds.map(name).join(', ')}, con ${perM2(cheapest)}.`,
+      `a ${name(byPrice[0])}, dô ${name(byPrice[1])} y ${name(byPrice[2])}: les ćiases plü ciares é ti paisc turistics dles Dolomites. Les plü bun marcé é a ${cheapestIds.map(name).join(', ')}, cun ${perM2(cheapest)}.`),
+    attrs: { 'data-measure': 'price', 'data-focus': byPrice.slice(0, 10).join(' ') } },
+  { id: 'wages', layer: 'wages', kicker: t(`${FLAT} m² in Jahresgehältern`, `${FLAT} m² in stipendi annui`, `${FLAT} m² en paiamënc anuai`), big: t(`${decimal.format(wageYears(provinceTop))} Jahre`, `${decimal.format(wageYears(provinceTop))} anni`, `${decimal.format(wageYears(provinceTop))} agn`), tone: 'warm',
+    text: t(`müsste man für eine ${FLAT}-m²-Wohnung zum Landesschnitt arbeiten und jeden Euro des mittleren Bruttolohns zurücklegen (Median ${wageYear}: ${euro(median)}). In ${name('021026')} wären es ${whole.format(wageYears(top('021026')))} Jahre, in ${name('021088')} ${whole.format(wageYears(top('021088')))}.`,
+      `bisognerebbe lavorare per un’abitazione di ${FLAT} m² ai prezzi medi provinciali, mettendo da parte ogni euro della retribuzione lorda mediana (${wageYear}: ${euro(median)}). A ${name('021026')} servirebbero ${whole.format(wageYears(top('021026')))} anni, a ${name('021088')} ${whole.format(wageYears(top('021088')))}.`,
+      `messëssen ćiamó lauré por na ćiasa de ${FLAT} m² ai pretsc medi dla provinzia, tignin da pert vigni euro dl paiamënt brut mediann (${wageYear}: ${euro(median)}). A ${name('021026')} él ${whole.format(wageYears(top('021026')))} agn, a ${name('021088')} ${whole.format(wageYears(top('021088')))}.`) },
+  { id: 'trend', layer: 'trend', kicker: t(`${prices.years[0]}–${prices.years.at(-1)}`, `${prices.years[0]}–${prices.years.at(-1)}`, `${prices.years[0]}–${prices.years.at(-1)}`), big: signed(othersRise),
+    text: t(`So viel teurer sind Wohnungen außerhalb von ${name('021008')} heute als ${prices.years[0]} (oberer Marktwert, ohne Inflationsbereinigung). In ${name('021008')} waren sie schon damals teuer: ${signed(bozenRise)}.`,
+      `Di tanto sono aumentate le abitazioni fuori ${name('021008')} rispetto al ${prices.years[0]} (valore massimo, senza correzione per l’inflazione). A ${name('021008')} erano già care allora: ${signed(bozenRise)}.`,
+      `De tan é les ćiases dedora ${name('021008')} deventades plü ciares dal ${prices.years[0]} (valur plü alt, zënza tigní cunt dl’inflaziun). A ${name('021008')} êres bele ciares: ${signed(bozenRise)}.`) },
+  { id: 'race', layer: 'catchup', kicker: t(`${wages.years[0]}–${wageYear}`, `${wages.years[0]}–${wageYear}`, `${wages.years[0]}–${wageYear}`), big: signed(race[0].value),
+    text: t(`mehr Bruttolohn als ${wages.years[0]}: Löhne und Wohnungspreise sind zuletzt ähnlich schnell gestiegen. Der Abstand bleibt: Für eine Wohnung braucht es weiterhin rund zehn Jahresgehälter.`,
+      `di retribuzione lorda rispetto al ${wages.years[0]}: negli ultimi anni stipendi e prezzi delle case sono cresciuti a un ritmo simile. Il divario resta: per una casa servono sempre una decina di stipendi annui.`,
+      `de paiamënt brut deplü co tl ${wages.years[0]}: i ultims agn é paiamënc y pretsc dles ćiases cresciüs scemia aldò. La destanza resta: por na ćiasa ôl ćiamó na diejina de paiamënc anuai.`) },
+  { id: 'end', layer: 'end', kicker: t('Jetzt du', 'Tocca a te', 'Sëgn tö'), big: t('Und deine Gemeinde?', 'E il tuo comune?', 'Y to comun?'),
+    text: t('Sieh nach, wie viel Boden in jeder Gemeinde verbaut ist, was Wohnen dort kostet, und lade die Daten als CSV.', 'Scopri quanto suolo è consumato in ogni comune, quanto costa abitarci e scarica i dati in CSV.', 'Ciara cotan de tera ch’é fabricada te vigni comun, cotan che al costa da ste iló y tol jö i dac sciöche CSV.') },
+];
+const list = ids.map((id) => [id, name(id)] as const).sort((a, b) => a[1].localeCompare(b[1], lang === 'lld' ? 'de' : lang));
+const paceSub = (p: (typeof pace)[number]) => t(
+  `${ha(p.net)} netto in ${p.to - p.from === 1 ? 'einem Jahr' : `${p.to - p.from} Jahren`} · ${ha(p.gross)} neu, ${ha(p.restored)} entsiegelt`,
+  `${ha(p.net)} netti in ${p.to - p.from === 1 ? 'un anno' : `${p.to - p.from} anni`} · ${ha(p.gross)} nuovi, ${ha(p.restored)} ripristinati`,
+  `${ha(p.net)} al net te ${p.to - p.from === 1 ? 'n ann' : `${p.to - p.from} agn`} · ${ha(p.gross)} nüs, ${ha(p.restored)} renaturalisá`,
+);
+const yearsWord = t('Jahresgehälter', 'stipendi annui', 'paiamënc anuai');
+---
+<StoryPage
+  lang={lang}
+  page="land"
+  title={t('Boden & Wohnen', 'Suolo e casa', 'Tera y ćiasa')}
+  description={t('Eine Datengeschichte über verbauten Boden und Wohnungspreise in Südtirol.', 'Una storia di dati sul consumo di suolo e sui prezzi delle case in Alto Adige.', 'Na storia de dac sön la tera fabricada y i pretsc dles ćiases te Südtirol.')}
+  steps={steps}
+>
+  <Fragment slot="stage">
+    <div class="layer layer-share" aria-hidden="true">
+      <div class="land-shares" data-readout="xy">
+        {shareRows.map((row, i) => (
+          <figure class={`land-share ${row.cls}`} style={`--i:${i}`} data-tip-label={row.label} data-tip={`${decimal.format(row.value)} %`} data-tip-sub={`${row.total} ${t('versiegelt', 'consumati', 'fabricá')}`}>
+            <figcaption>{row.label}<span>{row.total}</span></figcaption>
+            <div class="land-grid">{shareCells(row.value).map((f, j) => <i class:list={[{ sealed: f > 0 }]} style={`--j:${j};--f:${f}`}></i>)}</div>
+            <p class="land-share-value"><b>{decimal.format(row.value)} %</b> {t('versiegelt', 'consumato', 'fabricé')}</p>
+          </figure>
+        ))}
+      </div>
+      <p class="land-key"><i class="sealed"></i> {t('1 Feld = 1 % der Fläche · gefüllt: versiegelt', '1 casella = 1 % della superficie · piena: consumata', '1 ciamp = 1 % dla superfice · plëgn: fabriché')}</p>
+    </div>
+
+    <div class="layer layer-plots" aria-hidden="true">
+      <svg viewBox="0 0 640 360" class="chart-svg plots" data-readout="xy">
+        {plots.map((p, i) => {
+          const x = i === 0 ? 40 : 360;
+          const y = 300 - p.side;
+          return (
+            <g class={`plot ${p.key}`} style={`--i:${i}`} data-tip-label={p.label} data-tip={`${whole.format(p.value)} m²`} data-tip-sub={t(`versiegelt pro Kopf, ${soilYear}`, `consumati per abitante, ${soilYear}`, `fabricá por persona, ${soilYear}`)}>
+              <rect class="plot-area" x={x} y={y} width={p.side} height={p.side} rx="3" />
+              <rect class="plot-flat" x={x + 10} y={300 - 10 - flatSide} width={flatSide} height={flatSide} rx="2" />
+              <text class="plot-flat-label" x={x + 10 + flatSide / 2} y={300 - 10 - flatSide / 2 + 4} text-anchor="middle">{FLAT} m²</text>
+              <text class="plot-value" x={x} y={y - 12}>{whole.format(p.value)} m²</text>
+              <text class="plot-label" x={x} y={326}>{p.label}</text>
+              <text class="plot-side" x={x + p.side + 8} y={y + p.side / 2 + 4}>{whole.format(p.metres)} m</text>
+            </g>
+          );
+        })}
+      </svg>
+      <p class="land-key"><i class="flat"></i> {t(`zum Vergleich: eine Wohnung mit ${FLAT} m², maßstabsgetreu`, `per confronto: un appartamento di ${FLAT} m², in scala`, `por confrunt: na ćiasa de ${FLAT} m², en scala`)}</p>
+    </div>
+
+    <div class="layer layer-map" id="story-map-slot">
+      <MunicipalMap label={t('Karte der Südtiroler Gemeinden', 'Mappa dei comuni dell’Alto Adige', 'Chêrta di comuns de Südtirol')} />
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <div class="layer layer-pace" aria-hidden="true">
+      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg pace" data-readout="x">
+        {[50, 100, 150, 200].map((v) => <g class="grid"><line x1={L} x2={R} y1={sy(v)} y2={sy(v)} /><text class="ylabel" x={L - 8} y={sy(v) + 5}>{v}</text></g>)}
+        <line class="baseline" x1={L} x2={R} y1={B} y2={B} />
+        <text class="yunit" x={L - 8} y={T - 16}>{t('ha/Jahr', 'ha/anno', 'ha/ann')}</text>
+        {pace.map((p, i) => (
+          <rect class={`vbar ${p === peak ? 'max' : ''} ${p === lastPace ? 'last' : ''}`} style={`--i:${i}`} x={sx(p.from) + 1.5} width={sx(p.to) - sx(p.from) - 3} y={sy(p.perYear)} height={B - sy(p.perYear)} rx="2"
+            data-tip-label={`${p.from}–${p.to}`} data-tip={perYearText(p.perYear)} data-tip-sub={paceSub(p)} />
+        ))}
+        {[firstYear, 2012, 2015, 2020, lastSoil].map((year) => <text class="xlabel" x={sx(year)} y={B + 22} text-anchor={year === firstYear ? 'start' : year === lastSoil ? 'end' : 'middle'}>{year}</text>)}
+        <g class="anno" data-on="pace">
+          <text x={(sx(peak.from) + sx(peak.to)) / 2} y={sy(peak.perYear) - 10} text-anchor="middle">{ha(peak.net)}</text>
+          <text x={(sx(pace[0].from) + sx(pace[0].to)) / 2} y={sy(pace[0].perYear) - 10} text-anchor="middle">⌀ {perYearText(pace[0].perYear)}</text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="layer layer-pitches" aria-hidden="true">
+      <p class="layer-title">{t(`Neu versiegelt ${lastPace.from}–${lastPace.to}, netto: ${ha(lastPace.net)}`, `Suolo consumato ${lastPace.from}–${lastPace.to}, netto: ${ha(lastPace.net)}`, `Tera fabricada ${lastPace.from}–${lastPace.to}, al net: ${ha(lastPace.net)}`)}</p>
+      <div class="pitch-grid" data-readout="xy">
+        {Array.from({ length: pitches }, (_, j) => {
+          const day = Math.round((j + 1) * daysPerPitch);
+          return <i class="pitch" style={`--j:${j}`} data-tip-label={t(`Spielfeld ${j + 1}`, `Campo ${j + 1}`, `Ciamp ${j + 1}`)} data-tip={t(`nach ${day} Tagen`, `dopo ${day} giorni`, `do ${day} dis`)} data-tip-sub={t('105 × 68 m ≈ 0,71 ha', '105 × 68 m ≈ 0,71 ha', '105 × 68 m ≈ 0,71 ha')}></i>;
+        })}
+      </div>
+      <p class="land-key"><i class="pitch"></i> {t('1 Fußballfeld = 105 × 68 m', '1 campo da calcio = 105 × 68 m', '1 ciamp da balú = 105 × 68 m')}</p>
+    </div>
+
+    <div class="layer layer-wages" aria-hidden="true">
+      <p class="layer-title">{t(`${FLAT}-m²-Wohnung im Ortskern, oberer Marktwert ${prices.year}, in Bruttojahreslöhnen (Median)`, `Casa di ${FLAT} m² in centro, valore massimo ${prices.year}, in retribuzioni annue lorde (mediana)`, `Ćiasa de ${FLAT} m² tl zënter, valur plü alt ${prices.year}, en paiamënc anuai bruc (mediana)`)}</p>
+      <div class="wage-rows" data-readout="xy">
+        {wageRows.map((row, i) => (
+          <div class={`wage-row ${row.id ? '' : 'avg'}`} style={`--i:${i}`} data-tip-label={row.label} data-tip={`${decimal.format(row.years)} ${yearsWord}`} data-tip-sub={`${perM2(row.value)} × ${FLAT} m² = ${euro(row.value * FLAT)}`}>
+            <span class="wage-name">{row.label}</span>
+            <span class="wage-notes">{notes(row.years).map((f, j) => <i style={`--j:${j};--f:${f}`}></i>)}</span>
+            <span class="wage-value">{decimal.format(row.years)}</span>
+          </div>
+        ))}
+      </div>
+      <p class="land-key"><i class="note"></i> {t(`1 Schein = 1 Bruttojahreslohn, ${euro(median)}`, `1 banconota = 1 retribuzione annua lorda, ${euro(median)}`, `1 bancanota = 1 paiamënt anual brut, ${euro(median)}`)}</p>
+    </div>
+
+    <div class="layer layer-trend" aria-hidden="true">
+      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg trend-lines" data-readout="x">
+        {[1500, 3000, 4500, 6000].map((v) => <g class="grid"><line x1={L} x2={TR} y1={ty(v)} y2={ty(v)} /><text class="ylabel" x={L - 8} y={ty(v) + 5}>{number.format(v)}</text></g>)}
+        <line class="baseline" x1={L} x2={TR} y1={B} y2={B} />
+        <text class="yunit" x={L - 8} y={T - 16}>€/m²</text>
+        {[prices.years[0], 2008, 2013, 2018, prices.years.at(-1)!].map((year) => <text class="xlabel" x={tx(year)} y={B + 22} text-anchor={year === prices.years.at(-1) ? 'end' : year === prices.years[0] ? 'start' : 'middle'}>{year}</text>)}
+        {prices.years.map((year, i) => (
+          <g class="hit-col" data-tip-label={`${year} · ${t('Wohnung, €/m²', 'casa, €/m²', 'ćiasa, €/m²')}`} data-tip-rows={trendRows(i)} data-tip-sub={i === i2021 ? t('2021: Wert der Quelle auffällig niedrig', '2021: valore della fonte insolitamente basso', '2021: valur dla fontana dër bas') : undefined}>
+            <rect x={tx(year) - trendStep / 2} y={T} width={trendStep} height={B - T} />
+          </g>
+        ))}
+        {trendLines.map((l, k) => (
+          <g class={`tline ${l.key}`}>
+            <path d={l.d} pathLength="1" />
+            {l.values.map(([, max], i) => <circle cx={tx(prices.years[i])} cy={ty(max)} r="2.6" />)}
+            {k === 0
+              ? <text class="tline-label" x={L + 4} y={ty(l.values[0][1]) - 14}>{l.label}</text>
+              : <text class="tline-label" x={tx(2011)} y={ty(l.values[prices.years.indexOf(2011)][1]) + 30} text-anchor="middle">{l.label}</text>}
+          </g>
+        ))}
+        <g class="anno" data-on="trend">
+          <text x={tx(prices.years[0])} y={ty(prices.others[0][1]) + 26}>{number.format(prices.others[0][1])}</text>
+          <text x={tx(prices.years.at(-1)!)} y={ty(prices.others.at(-1)![1]) + 26} text-anchor="end">{number.format(prices.others.at(-1)![1])}</text>
+          <text x={tx(prices.years.at(-1)!)} y={ty(prices.bozen.at(-1)![1]) - 14} text-anchor="end">{number.format(prices.bozen.at(-1)![1])}</text>
+          <text class="note-gap" x={tx(2021)} y={ty(prices.others[i2021][1]) + 22}>2021*</text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="layer layer-catchup" aria-hidden="true">
+      <p class="layer-title">{t(`Veränderung ${wages.years[0]}–${wageYear}, nominal`, `Variazione ${wages.years[0]}–${wageYear}, nominale`, `Mudamënt ${wages.years[0]}–${wageYear}, nominal`)}</p>
+      <div class="hbars" data-readout="xy">
+        {race.map((row, i) => (
+          <div class={`hbar-row race-${row.key}`} style={`--w:${row.value / raceMax};--i:${i}`} data-tip-label={row.label} data-tip={signed(row.value)} data-tip-sub={`${row.from} → ${row.to}`}>
+            <span class="hbar-name">{row.label}</span>
+            <span class="hbar-track"><i></i></span>
+            <span class="hbar-value">{signed(row.value)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+
+    <div class="layer layer-end" aria-hidden="true">
+      <svg viewBox="0 0 200 200" class="house-art">
+        <path class="house-ground" d="M14 168h172" pathLength="1" />
+        <path class="house-body" d="M50 168V96l50-42 50 42v72Z" pathLength="1" />
+        <path class="house-door" d="M88 168v-34h24v34" pathLength="1" />
+        <path class="house-sprout" d="M162 168c0-14 2-24 10-32m-10 18c-8-4-14-4-20-2" pathLength="1" />
+      </svg>
+    </div>
+  </Fragment>
+
+  <Fragment slot="explore">
+    <div class="explore-grid">
+      <div class="explore-main">
+        <div class="explore-controls">
+          <div class="select-row">
+            <label class="sr-only" for="municipality">{t('Gemeinde', 'Comune', 'Comun')}</label>
+            <select id="municipality">
+              <option value="">{t('Südtirol insgesamt', 'Totale Alto Adige', 'Döt Südtirol')}</option>
+              {list.map(([id, label]) => <option value={id}>{label}</option>)}
+            </select>
+            <button id="reset" class="ghost" type="button" hidden aria-label={t('Auswahl zurücksetzen', 'Annulla selezione', 'Anulé la scelta')}>×</button>
+          </div>
+          <div class="segmented four" role="radiogroup" aria-label={t('Darstellung', 'Visualizzazione', 'Rapresentaziun')}>
+            <label><input type="radio" name="measure" value="share" checked /><span>{t('Verbaut %', 'Consumato %', 'Fabriché %')}</span></label>
+            <label><input type="radio" name="measure" value="growth" /><span>{t(`Zuwachs`, 'Aumento', 'Aumënt')}</span></label>
+            <label><input type="radio" name="measure" value="price" /><span>€/m²</span></label>
+            <label><input type="radio" name="measure" value="years" /><span>{t('Gehälter', 'Stipendi', 'Paiamënc')}</span></label>
+          </div>
+        </div>
+        <div class="explore-map" id="explore-map-slot"></div>
+      </div>
+      <div class="detail">
+        <div class="detail-summary" aria-live="polite">
+          <p id="detail-name" class="muted">{t('Südtirol insgesamt', 'Totale Alto Adige', 'Döt Südtirol')}</p>
+          <strong id="detail-sealed">{ha(province.consumed)}</strong>
+          <p class="muted small-label">{t(`versiegelter Boden ${soilYear}`, `suolo consumato ${soilYear}`, `tera fabricada ${soilYear}`)}</p>
+          <div class="chips"><span id="detail-share" class="chip"></span><span id="detail-rank" class="chip neutral"></span></div>
+        </div>
+        <dl class="facts-list">
+          <div><dt>{t(`Zuwachs ${firstYear}–${soilYear}`, `Aumento ${firstYear}–${soilYear}`, `Aumënt ${firstYear}–${soilYear}`)}</dt><dd id="detail-growth"></dd></div>
+          <div><dt>{t('Pro Kopf', 'Per abitante', 'Por persona')}</dt><dd id="detail-perhead"></dd></div>
+          <div><dt>{t(`Wohnung Ortskern ${prices.year}`, `Casa in centro ${prices.year}`, `Ćiasa tl zënter ${prices.year}`)}</dt><dd id="detail-central"></dd></div>
+          <div><dt>{t(`Wohnung Randlage ${prices.year}`, `Casa in periferia ${prices.year}`, `Ćiasa en periferia ${prices.year}`)}</dt><dd id="detail-outer"></dd></div>
+          <div><dt>{t(`${FLAT} m² in Jahresgehältern`, `${FLAT} m² in stipendi annui`, `${FLAT} m² en paiamënc anuai`)}</dt><dd id="detail-years"></dd></div>
+          <div><dt>{t(`Medianlohn am Arbeitsort ${wageYear}`, `Retribuzione mediana nel comune di lavoro ${wageYear}`, `Paiamënt mediann tl comun de laur ${wageYear}`)}</dt><dd id="detail-wage"></dd></div>
+          <div><dt>{t(`Baugrund Wohngebiet ${prices.year}`, `Terreno edificabile residenziale ${prices.year}`, `Terac da fabriché residenzial ${prices.year}`)}</dt><dd id="detail-plot"></dd></div>
+          <div><dt>{t(`Einwohner 31.12.${land.populationYear}`, `Abitanti al 31.12.${land.populationYear}`, `Abitanc ai 31.12.${land.populationYear}`)}</dt><dd id="detail-pop"></dd></div>
+        </dl>
+        <a id="download" class="link-button" download="boden-wohnen-gemeinden.csv">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16" /></svg>
+          {t('Gemeindedaten als CSV', 'Dati comunali in CSV', 'Dac di comuns sciöche CSV')}
+        </a>
+        <details class="sources">
+          <summary>{t('Quellen und Methode', 'Fonti e metodo', 'Fontanes y metoda')}</summary>
+          <p>{t(
+            `Versiegelter Boden („consumo di suolo“): ISPRA/SNPA, Consumo di suolo, Ausgabe 2026, Daten ${firstYear}–${soilYear}, Lizenz CC BY 4.0. Gezählt wird künstlich bedeckter Boden (Gebäude, Straßen, Plätze, Abbau- und Baustellen) laut Satellitenkartierung; der Zuwachs ist netto, also neu versiegelte minus wiederhergestellte Fläche. Pro-Kopf-Werte mit der Bevölkerung am 31.12.${land.populationYear} (ASTAT, astat info 28/2026). Wohnungen: ASTAT, Bautätigkeit und Immobilienmarkt ${prices.year} (astat data 01/2026), Quelle Agenzia del Territorio; Marktwerte für Wohnungen in sehr gutem Zustand, Euro je m² Handelsfläche, von–bis. Die Geschichte verwendet den oberen Wert in zentraler Lage; die Zeitreihe mittelt die beiden Halbjahre und fasst alle Gemeinden außer Bozen zusammen. 2021 liegt der Wert der übrigen Gemeinden in der Quelle deutlich unter den Nachbarjahren, ohne Erklärung. Löhne: ASTAT, Abhängig Beschäftigte und Entlohnungen in der Privatwirtschaft ${wageYear} (astat data 10/2026), Quelle INPS; Median der Bruttojahresentlohnung aller unselbständig Beschäftigten der Privatwirtschaft einschließlich Teilzeit (Vollzeit: ${euro(wages.fullTimeMedian)}). Die Rechnung „Jahresgehälter“ (${FLAT} m² × Marktwert ÷ Medianlohn) ist eine Veranschaulichung: ohne Steuern, Nebenkosten, Zinsen und Lebenshaltung. Alle Werte nominal.`,
+            `Suolo consumato: ISPRA/SNPA, Consumo di suolo, edizione 2026, dati ${firstYear}–${soilYear}, licenza CC BY 4.0. Si conta il suolo con copertura artificiale (edifici, strade, piazzali, cave e cantieri) secondo la cartografia satellitare; l’aumento è netto, cioè nuovo consumo meno ripristini. Valori pro capite con la popolazione al 31.12.${land.populationYear} (ASTAT, astat info 28/2026). Abitazioni: ASTAT, Attività edilizia e mercato immobiliare ${prices.year} (astat data 01/2026), fonte Agenzia del Territorio; valori di mercato di abitazioni in ottimo stato, euro al m² commerciale, da–a. La storia usa il valore massimo in zona centrale; la serie storica fa la media dei due semestri e riunisce tutti i comuni tranne Bolzano. Nel 2021 il valore degli altri comuni è nettamente inferiore agli anni vicini, senza spiegazione nella fonte. Retribuzioni: ASTAT, Lavoratori dipendenti e retribuzioni nel settore privato ${wageYear} (astat data 10/2026), fonte INPS; mediana della retribuzione annua lorda di tutti i dipendenti del settore privato, part-time compreso (tempo pieno: ${euro(wages.fullTimeMedian)}). Il calcolo in «stipendi annui» (${FLAT} m² × valore di mercato ÷ retribuzione mediana) è illustrativo: senza tasse, spese accessorie, interessi e costo della vita. Tutti i valori sono nominali.`,
+            `Tera fabricada («consumo di suolo»): ISPRA/SNPA, Consumo di suolo, ediziun 2026, dac ${firstYear}–${soilYear}, liciënza CC BY 4.0. Al vëgn cunté la tera curida da materiai artificiai (ćiases, strades, plazes, caves y cantiers) aldò dla cartografia dai satelic; l’aumënt é al net, chël ô dí tera fabricada nöia zënza chëra renaturalisada. Valurs por persona cun la popolaziun ai 31.12.${land.populationYear} (ASTAT, astat info 28/2026). Ćiases: ASTAT, Ativité edila y marcé imobiliar ${prices.year} (astat data 01/2026), fontana Agenzia del Territorio; valurs de marcé de ćiases en ota condiziun, euro al m² comerziel, da–a. La storia adora le valur plü alt tl zënter; la seria storica fej la media di dui semesters y met adöm duc i comuns fora che Balsan. Tl 2021 é le valur di atri comuns dër plü bas co ti agn dlungia, zënza splicaziun tla fontana. Paiamënc: ASTAT, Dependënc y paiamënc tl setur privat ${wageYear} (astat data 10/2026), fontana INPS; mediana dl paiamënt anual brut de duc i dependënc dl setur privat, part-time tut ite (tëmp plëgn: ${euro(wages.fullTimeMedian)}). Le cunt en «paiamënc anuai» (${FLAT} m² × valur de marcé ÷ paiamënt mediann) é n ejëmpl: zënza tasses, spëises, interesc y cost dla vita. Duc i valurs é nominai.`,
+          )}</p>
+          <ul>
+            <li><a href="https://www.snpambiente.it/temi/suolo/consumo-di-suolo/">ISPRA/SNPA · Consumo di suolo 2026</a></li>
+            <li><a href="https://astat.provinz.bz.it/">ASTAT · {t('Immobilienmarkt, Löhne, Bevölkerung', 'Mercato immobiliare, retribuzioni, popolazione', 'Marcé imobiliar, paiamënc, popolaziun')}</a></li>
+          </ul>
+        </details>
+      </div>
+    </div>
+  </Fragment>
+</StoryPage>
+
+<script>
+  import '../land';
+</script>

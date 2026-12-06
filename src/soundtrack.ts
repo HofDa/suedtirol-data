@@ -7,6 +7,10 @@ const motifs = {
 type Motif = keyof typeof motifs;
 type Score = { root: number; beat: number; voice: OscillatorType; scenes: Record<string, Motif> };
 const scores: Record<string, Score> = {
+  land: { root: 57, beat: .33, voice: 'triangle', scenes: {
+    start: 'opening', perhead: 'hover', valleys: 'meadow', pace: 'pulse', pitches: 'pulse',
+    growth: 'lift', price: 'shade', dear: 'shade', wages: 'wood', trend: 'lift', race: 'hover', end: 'close',
+  } },
   butterflies: { root: 72, beat: .28, voice: 'sine', scenes: {
     inventar: 'flutter', wiese: 'meadow', wald: 'wood', methode: 'close',
   } },

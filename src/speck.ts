@@ -77,6 +77,9 @@ function renderMap() {
     const id = path.dataset.place!;
     const v = value(data[id]);
     path.style.fill = `var(--s${Math.max(0, bins.findLastIndex((start) => v >= start))})`;
+    path.dataset.tipLabel = name(id);
+    path.dataset.tip = state.measure === 'perFarm' ? oneDecimal.format(v) : format.format(v);
+    path.dataset.tipSub = scales[state.measure].caption;
     path.classList.toggle('hl', state.focus.has(id));
     path.classList.toggle('selected', id === state.selected);
   }

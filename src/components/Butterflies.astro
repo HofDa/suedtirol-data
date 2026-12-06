@@ -17,6 +17,16 @@ const steps = [
   {id:'methode',layer:'method',kicker:t('So wird gezählt','Il metodo','Le metod'),big:'50 m',text:t('Das Team geht eine feste Strecke ab und erfasst die Falter bis 2,5 Meter auf jeder Seite. Danach sucht es die Umgebung ab. Zusammen dauert ein Durchgang 30 Minuten.', 'Il gruppo percorre un tratto fisso e registra le farfalle entro 2,5 metri per lato. Poi estende la ricerca all’area circostante. Il rilievo dura in tutto 30 minuti.', 'Le team va do n tru fis y cunta i paoi fina a 2,5 metri da vigni pert. Dedô chir él tl raiun incëria. N rilevamënt düra 30 menüć.')},
 ];
 const exploreKey = t('erkunden','esplora','descuri');
+
+// Transect scene: butterflies at fixed, evenly scattered spots; the ones inside the 2.5 m band are counted.
+const seeded = (i: number) => { const x = Math.sin(i * 12.9898) * 43758.5453; return x - Math.floor(x); };
+const flutter = Array.from({ length: 26 }, (_, i) => {
+  const inside = i % 3 !== 2;
+  const x = 60 + seeded(i + 1) * 520;
+  const y = inside ? 116 + seeded(i + 40) * 68 : (i % 2 ? 46 + seeded(i + 80) * 42 : 212 + seeded(i + 80) * 42);
+  return { x, y, inside, r: Math.round(seeded(i + 7) * 50 - 25) };
+});
+const grass = Array.from({ length: 34 }, (_, i) => ({ x: 20 + i * 18 + seeded(i + 200) * 10, y: i % 2 ? 100 + seeded(i) * 6 : 196 + seeded(i) * 6 }));
 ---
 <StoryPage {lang} page="butterflies" title={story.topic} description={story.question} {steps}>
   <Fragment slot="stage">
@@ -25,10 +35,30 @@ const exploreKey = t('erkunden','esplora','descuri');
       <p class="key">{t('Ein Symbol entspricht einer Art. Violett sind die 128 nachgewiesenen von rund 185 bekannten Arten.', 'Un simbolo per specie. In viola le 128 specie rilevate sulle circa 185 note.', 'Vigni simbol é na sort. Violët mët en evidënza les 128 sorts ciafades sön zirca 185 conescüdes.')}</p>
     </div>
     {['meadow','compare'].map(layer=><div class={`layer layer-${layer}`}>
-      <div class="ranges">{(layer==='meadow'?rows.slice(0,3):[rows[6],rows[3],rows[7],rows[0]]).map(row=><div class="row"><span>{row.label}</span><b>{range(row)}</b><div class="track"><i style={`left:${row.low*5}%;width:${(row.high-row.low)*5}%`}></i></div></div>)}
-      <div class="axis"><span>0</span><span>10</span><span>20 {species}</span></div></div>
+      <div class="ranges" data-readout="xy">{(layer==='meadow'?rows.slice(0,3):[rows[6],rows[3],rows[7],rows[0]]).map(row=>(
+        <div class="row" data-tip-label={row.label} data-tip={`${range(row)} ${species}`} data-tip-sub={t('Richtwert je Erhebungsfläche', 'valore indicativo per area di rilievo', 'valur indicatif por superfice')}>
+          <span>{row.label}</span><b>{range(row)}</b>
+          <div class="wings">{Array.from({length:20},(_,i)=><i class:list={[i<row.low?'sure':i<row.high?'maybe':'']} style={`--i:${i}`}></i>)}</div>
+        </div>))}
+      <p class="key wing-key"><i class="sure"></i>{t('1 Symbol = 1 Art', '1 simbolo = 1 specie', '1 simbol = 1 sort')} <i class="maybe"></i>{t('Spannweite', 'intervallo', 'interval')}</p></div>
     </div>)}
-    <div class="layer layer-method"><div class="transect" aria-hidden="true"><b>50 m</b><i></i><span>2,5 m + 2,5 m</span></div></div>
+    <div class="layer layer-method">
+      <svg class="transect-svg" viewBox="0 0 700 300" aria-hidden="true">
+        <rect class="t-zone" x="40" y="108" width="560" height="84" rx="12" />
+        {grass.map((g) => <path class="t-grass" d={`M${g.x} ${g.y}l3-9l2 9l3-12l2 12l3-8l1 8`} />)}
+        <line class="t-path" x1="40" y1="150" x2="600" y2="150" />
+        <g class="t-measure">
+          <line x1="40" y1="280" x2="600" y2="280" /><line x1="40" y1="272" x2="40" y2="288" /><line x1="600" y1="272" x2="600" y2="288" />
+          <text x="320" y="272" text-anchor="middle">50 m</text>
+          <line x1="618" y1="108" x2="618" y2="192" /><line x1="612" y1="108" x2="624" y2="108" /><line x1="612" y1="150" x2="624" y2="150" /><line x1="612" y1="192" x2="624" y2="192" />
+          <text x="632" y="135">2,5 m</text><text x="632" y="177">2,5 m</text>
+        </g>
+        {flutter.map((b) => <use href="#t-fly" class:list={['t-fly', { inside: b.inside }]} data-x={b.x} transform={`translate(${b.x} ${b.y}) rotate(${b.r})`} />)}
+        <defs><path id="t-fly" d="M0 0C-3-7-12-10-13-4-14 1-8 3-3 2-8 4-9 10-5 11-1 11 0 5 0 2 0 5 1 11 5 11 9 10 8 4 3 2 8 3 14 1 13-4 12-10 3-7 0 0Z" /></defs>
+        <g class="t-walker" id="t-walker"><circle r="13" /><path d="M-4-5a4 4 0 1 1 8 0 4 4 0 1 1-8 0M-6 8c0-5 2.5-8 6-8s6 3 6 8" /></g>
+        <text class="t-count" x="40" y="30"><tspan>{t('Gezählt', 'Contate', 'Cuntades')}: </tspan><tspan id="t-count">0</tspan></text>
+      </svg>
+    </div>
   </Fragment>
   <section slot="explore" class="butterfly-explore" data-key={exploreKey}>
     <p class="kicker">{story.period} · Eurac Research</p><h1>{story.question}</h1>
@@ -59,23 +89,72 @@ const exploreKey = t('erkunden','esplora','descuri');
       bar.style.width = `${(high-low)*5}%`;
     });
   }
-  createStory({exploreKey:explore.dataset.key!, onStep() {}, onExplore() {}}).start();
+  // The transect walk: the counter moves along the 50 m line and counts butterflies in the band.
+  const walker = document.querySelector<SVGGElement>('#t-walker')!;
+  const count = document.querySelector<SVGTSpanElement>('#t-count')!;
+  const flies = [...document.querySelectorAll<SVGUseElement>('.t-fly.inside')].map((el) => ({ el, x: Number(el.dataset.x) }));
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let frame = 0;
+  function walk(start: number) {
+    const duration = 6500;
+    const tick = (now: number) => {
+      const p = Math.min(1, ((now - start) % (duration + 1500)) / duration);
+      const x = 40 + p * 560;
+      walker.setAttribute('transform', `translate(${x} 150)`);
+      let n = 0;
+      for (const fly of flies) {
+        const counted = fly.x <= x;
+        fly.el.classList.toggle('counted', counted);
+        if (counted) n++;
+      }
+      count.textContent = String(n);
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+  }
+  function onStep(step: HTMLElement) {
+    cancelAnimationFrame(frame);
+    if (step.dataset.layer !== 'method') return;
+    if (reduced) {
+      walker.setAttribute('transform', 'translate(600 150)');
+      for (const fly of flies) fly.el.classList.add('counted');
+      count.textContent = String(flies.length);
+    } else walk(performance.now());
+  }
+  createStory({exploreKey:explore.dataset.key!, onStep, onExplore() { cancelAnimationFrame(frame); }}).start();
 </script>
 <style>
   .swarm{display:grid;grid-template-columns:repeat(19,1fr);gap:clamp(2px,.7vw,8px);width:min(100%,calc((100cqh - 4.5rem) * 2.1));margin:0 auto}
   .swarm i{aspect-ratio:1.2;background:var(--line);clip-path:polygon(0 0,43% 19%,50% 45%,57% 19%,100% 0,94% 52%,69% 64%,79% 77%,66% 100%,50% 79%,34% 100%,21% 77%,31% 64%,6% 52%)}
   .swarm .seen,.track i{background:var(--ui-action)}
   .key,.axis{font-size:.85rem;color:var(--ink-2)}.key{max-width:48ch;margin:12px auto 0}
-  .ranges,.transect{width:min(88%,580px);margin:auto}
+  .ranges{width:min(100%,580px);margin:auto}
   .row,.axis{display:flex;align-items:baseline;justify-content:space-between;gap:4px;flex-wrap:wrap}
   .row{margin:clamp(4px,2cqh,16px) 0;font-weight:600}.row b{color:var(--ui-action)}
   .track{display:block;width:100%;height:11px;border-radius:6px;background:var(--line);position:relative}
   .track i{display:block;height:100%;position:absolute;border-radius:6px}
-  .transect{text-align:center;background:var(--accent-soft);padding:clamp(12px,4cqh,36px);border-radius:16px}
-  .transect b{font:700 2rem var(--font-display)}.transect i{display:block;margin:16px 0;border-block:1px dashed var(--accent);height:50px;background:linear-gradient(transparent 48%,var(--accent) 48% 52%,transparent 52%)}
   .butterfly-explore{width:min(820px,100%);margin:auto;padding:24px 18px 56px}
   .butterfly-explore h1{font:700 clamp(2rem,6vw,4rem)/1.05 var(--font-display)}
   .butterfly-explore p{margin:12px 0}.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:16px;margin:20px 0 32px}
   .choices label{padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:12px}.choices select{display:block;width:100%;margin:8px 0 18px;padding:8px}.choices output{font:700 2rem var(--font-display);color:var(--ui-action)}.choices .track{margin-top:12px}
   @media(prefers-reduced-motion:no-preference){.active .seen{animation:flutter .55s var(--delay) backwards}.active .track i{animation:open-range .5s both;transform-origin:left}@keyframes flutter{from{opacity:0;transform:translateY(8px) scaleX(.25)}}@keyframes open-range{from{transform:scaleX(0)}}}
+  .row{display:grid;grid-template-columns:1fr auto;row-gap:6px;margin:clamp(6px,2.4cqh,18px) 0;padding:4px 0;border-radius:8px;transition:opacity .15s}
+  .ranges.reading .row:not(.is-read){opacity:.4}
+  .wings{grid-column:1/-1;display:grid;grid-template-columns:repeat(20,1fr);gap:clamp(2px,.6cqw,5px)}
+  .wings i,.wing-key i{aspect-ratio:1.2;background:color-mix(in srgb,var(--ink-2) 16%,transparent);clip-path:polygon(0 0,43% 19%,50% 45%,57% 19%,100% 0,94% 52%,69% 64%,79% 77%,66% 100%,50% 79%,34% 100%,21% 77%,31% 64%,6% 52%)}
+  .wings .sure,.wing-key .sure{background:var(--ui-action)}
+  .wings .maybe,.wing-key .maybe{background:color-mix(in srgb,var(--ui-action) 38%,transparent)}
+  .wing-key{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap}.wing-key i{display:inline-block;width:16px}.wing-key i+i,.wing-key .maybe{margin-left:8px}
+  .transect-svg{width:min(100%,calc((100cqh - 1rem) * 2.33));height:auto;margin:auto;overflow:visible}
+  .t-zone{fill:color-mix(in srgb,var(--s2) 45%,transparent);stroke:var(--s3);stroke-width:1.5;stroke-dasharray:5 5}
+  .t-grass{fill:none;stroke:var(--s4);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:.7}
+  .t-path{stroke:var(--accent);stroke-width:3;stroke-linecap:round}
+  .t-measure line{stroke:var(--ink-2);stroke-width:1.5}.t-measure text{fill:var(--ink-2);font:650 15px var(--font-ui)}
+  .t-fly{fill:color-mix(in srgb,var(--ink-2) 30%,transparent);transition:fill .25s,transform .25s}
+  .t-fly.inside{fill:color-mix(in srgb,var(--ui-action) 30%,transparent)}
+  .t-fly.counted{fill:var(--ui-action)}
+  .t-walker circle{fill:var(--accent);stroke:var(--surface);stroke-width:3}.t-walker path{fill:none;stroke:var(--accent-ink);stroke-width:2;stroke-linecap:round}
+  .t-count{font:700 22px var(--font-display);fill:var(--ui-action)}.t-count tspan:first-child{font:650 15px var(--font-ui);fill:var(--ink-2)}
+  @media(max-width:600px){.t-measure text{font-size:20px}.t-count{font-size:28px}.t-count tspan:first-child{font-size:20px}}
+  @media(prefers-reduced-motion:no-preference){.active .wings i{animation:flutter .45s calc(var(--i) * 22ms) backwards}}
 </style>

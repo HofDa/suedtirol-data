@@ -10,7 +10,8 @@
     "preview": "astro preview",
     "import": "node scripts/import.mjs",
     "import:apples": "node scripts/import-apples.mjs",
-    "import:speck": "node scripts/import-speck.mjs"
+    "import:speck": "node scripts/import-speck.mjs",
+    "import:land": "node scripts/import-land.mjs"
   },
   "keywords": [],
   "author": "",

@@ -7,6 +7,7 @@ import { geoMercator, geoPath } from 'd3-geo';
 import outline from '../data/province-outline.json';
 import { pathOf, translator, type Lang } from '../i18n';
 import { storiesFor } from '../stories';
+import StoryPreview from './StoryPreview.astro';
 
 interface Props { lang: Lang }
 const { lang } = Astro.props;
@@ -23,22 +24,6 @@ for (const geometry of shape.geometries) {
 }
 const outlinePath = geoPath(geoMercator().fitExtent([[6, 6], [394, 234]], shape as never))(shape as never) ?? '';
 
-// Small cover charts for the story cards.
-function cover(kind: 'line' | 'bars', values: (number | null)[]) {
-  const peak = Math.max(...values.filter((v): v is number => v != null));
-  if (kind === 'bars') {
-    const w = 300 / values.length;
-    return values.map((v, i) => (v == null ? '' : `M${(i * w + 2).toFixed(1)},110V${(110 - (v / peak) * 100).toFixed(1)}`)).join('');
-  }
-  let d = '';
-  let gap = true;
-  for (const [i, v] of values.entries()) {
-    if (v == null) { gap = true; continue; }
-    d += `${gap ? 'M' : 'L'}${((i / (values.length - 1)) * 300).toFixed(1)},${(110 - (v / peak) * 100).toFixed(1)}`;
-    gap = false;
-  }
-  return d;
-}
 const ticker = stories.flatMap((story) => story.facts.map((fact) => ({ ...fact, topic: story.topic, href: pathOf(lang, story.page) })));
 const sources = [...new Set(stories.flatMap((story) => story.source.split(' · ')))];
 ---
@@ -64,15 +49,26 @@ const sources = [...new Set(stories.flatMap((story) => story.source.split(' · '
         <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 26 12 10l6 9 4-5 8 12Z" /></svg>
         <span>{site}</span>
       </a>
-      <nav class="lang" aria-label={t('Sprache', 'Lingua', 'Lingaz')}>
-        <a href={pathOf('de')} lang="de" aria-current={lang === 'de' ? 'page' : undefined}>DE</a>
-        <a href={pathOf('it')} lang="it" aria-current={lang === 'it' ? 'page' : undefined}>IT</a>
-        <a href={pathOf('lld')} lang="lld" title="Ladin" aria-current={lang === 'lld' ? 'page' : undefined}>LAD</a>
-      </nav>
+      <details class="menu lang-menu">
+        <summary aria-label={t('Sprache wählen', 'Scegli la lingua', 'Tó ora le lingaz')}>{lang === 'lld' ? 'LAD' : lang.toUpperCase()}<svg viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" /></svg></summary>
+        <nav class="menu-panel lang" aria-label={t('Sprache', 'Lingua', 'Lingaz')}>
+          <a href={pathOf('de')} lang="de" aria-current={lang === 'de' ? 'page' : undefined}>Deutsch</a>
+          <a href={pathOf('it')} lang="it" aria-current={lang === 'it' ? 'page' : undefined}>Italiano</a>
+          <a href={pathOf('lld')} lang="lld" aria-current={lang === 'lld' ? 'page' : undefined}>Ladin</a>
+        </nav>
+      </details>
     </div>
   </header>
 
-  <main class="hub-main">
+  <main class="hub-main" data-new={t('Neu', 'Nuova', 'Nöia')} data-read={t('Gelesen', 'Letta', 'Liöda')} data-continue={t('Weiterlesen', 'Continua', 'Lí inant')} data-start={t('Starten', 'Inizia', 'Taca')}>
+    <nav class="hub-rings" aria-label={t('Geschichten', 'Storie', 'Stories')}>
+      {stories.map((story, i) => (
+        <a class="ring" href={pathOf(lang, story.page)} data-page={story.page} style={`--i:${i}`}>
+          <span class={`ring-face ${story.preview.kind}`} aria-hidden="true"><StoryPreview story={story} id={`ring-pig-${i}`} /></span>
+          <span class="ring-label">{story.topic}</span>
+        </a>
+      ))}
+    </nav>
     <section class="hub-hero">
       <svg class="hub-outline" viewBox="0 0 400 240" aria-hidden="true"><path class="map-shadow" d={outlinePath} transform="translate(5 8)" />
         <path class="map-face" d={outlinePath} pathLength="1" /></svg>
@@ -93,7 +89,7 @@ const sources = [...new Set(stories.flatMap((story) => story.source.split(' · '
           </span>
         ))}
       </a>
-      <a class="primary hub-start" href={pathOf(lang, stories[0].page)}>{t('Erste Geschichte starten', 'Inizia la prima storia', 'Taca ite cun la pröma storia')} <span aria-hidden="true">→</span></a>
+      <a class="primary hub-start" id="start" href={pathOf(lang, stories[0].page)}><span id="start-label">{t('Erste Geschichte starten', 'Inizia la prima storia', 'Taca ite cun la pröma storia')}</span> <span aria-hidden="true">→</span></a>
     </section>
 
     <section class="hub-stories" aria-labelledby="stories-heading">
@@ -104,29 +100,11 @@ const sources = [...new Set(stories.flatMap((story) => story.source.split(' · '
       <ol class="hub-cards" id="cards">
         {stories.map((story, i) => (
           <li>
-            <a class="hub-card" href={pathOf(lang, story.page)}>
+            <a class="hub-card" href={pathOf(lang, story.page)} data-page={story.page} data-topic={story.topic}>
               <div class={`hub-preview ${story.preview.kind}`} aria-hidden="true">
                 <span class="hub-number">{String(i + 1).padStart(2, '0')}</span>
-                {story.preview.kind === 'pigs' ? (
-                  // Three rows of pigs; the last one carries the local share of a single symbol.
-                  <svg viewBox="0 0 370 120" preserveAspectRatio="xMidYMid meet">
-                    <defs><path id="hub-pig" d="M12 13c2-5 9-8 18-8h10c5 0 9 2 12 5l2-4c.5-1 2-1 2 0l.5 6c2 1.5 3.5 3.5 4 5.5h1.5c1.2 0 2 .8 2 2v3c0 1.2-.8 2-2 2h-2c-1 2.5-3 4.5-6 5.5V38c0 .6-.4 1-1 1h-4c-.6 0-1-.4-1-1v-5H22v5c0 .6-.4 1-1 1h-4c-.6 0-1-.4-1-1v-7c-3-2-5-5-5-9v-1c-3 .5-6-1-6-4 0-2 2-3 3.3-2 .8.6.5 1.7-.3 1.8-.9.1-.9 1.2.1 1.7 1.3.6 3 .2 4-1.3z" /></defs>
-                    {Array.from({ length: 21 }, (_, j) => <use href="#hub-pig" class={j === 20 ? 'spark-pig last' : 'spark-pig'} transform={`translate(${(j % 7) * 52 + 4} ${Math.floor(j / 7) * 38 + 4}) scale(.78)`} />)}
-                  </svg>
-                ) : story.preview.kind === 'dots' ? (
-                  // One cell per species: [observed, total], e.g. 128 of 185 butterflies.
-                  <svg viewBox="0 0 370 60" preserveAspectRatio="xMidYMid meet">
-                    {Array.from({ length: story.preview.values[1] ?? 0 }, (_, j) => (
-                      <rect class={j < (story.preview.values[0] ?? 0) ? 'spark-dot seen' : 'spark-dot'} x={(j % 37) * 10 + 1} y={Math.floor(j / 37) * 12 + 1} width="8" height="10" rx="2" />
-                    ))}
-                  </svg>
-                ) : (
-                  <svg viewBox="0 0 300 120" preserveAspectRatio="none">
-                    {story.preview.kind === 'line'
-                      ? <><path class="spark-area" d={`${cover('line', story.preview.values)}L300,110L0,110Z`} /><path class="spark-line" pathLength="1" d={cover('line', story.preview.values)} /></>
-                      : <path class="spark-bars" d={cover('bars', story.preview.values)} style={`stroke-width:${(300 / story.preview.values.length) * 0.7}`} />}
-                  </svg>
-                )}
+                <span class="hub-status">{t('Neu', 'Nuova', 'Nöia')}</span>
+                <StoryPreview story={story} />
               </div>
               <div class="hub-copy">
                 <p class="kicker">{story.topic}</p>
@@ -135,6 +113,7 @@ const sources = [...new Set(stories.flatMap((story) => story.source.split(' · '
                 <p class="hub-meta">{story.period} · {story.source}</p>
               </div>
               <span class="hub-go" aria-hidden="true">→</span>
+              <span class="hub-progress" aria-hidden="true"><i></i></span>
             </a>
           </li>
         ))}
@@ -178,6 +157,50 @@ const sources = [...new Set(stories.flatMap((story) => story.source.split(' · '
 </html>
 
 <script>
+  import { initMenus, readProgress } from '../ui';
+  initMenus();
+
+  // Reading progress from earlier visits: status chips, progress bars, story rings and the start button.
+  const main = document.querySelector<HTMLElement>('.hub-main')!;
+  const progress = readProgress();
+  let resume: HTMLAnchorElement | undefined;
+  let unread: HTMLAnchorElement | undefined;
+  for (const card of document.querySelectorAll<HTMLAnchorElement>('.hub-card')) {
+    const page = card.dataset.page!;
+    const saved = progress[page];
+    const ring = document.querySelector<HTMLAnchorElement>(`.ring[data-page="${page}"]`)!;
+    const status = card.querySelector<HTMLElement>('.hub-status')!;
+    if (!saved) {
+      unread ??= card;
+      continue;
+    }
+    const share = saved.done ? 1 : (saved.step + 1) / saved.total;
+    card.style.setProperty('--p', String(share));
+    ring.style.setProperty('--p', String(share));
+    if (saved.done) {
+      status.textContent = `✓ ${main.dataset.read}`;
+      card.classList.add('is-done');
+      ring.classList.add('is-done');
+    } else if (saved.step > 0) {
+      status.textContent = `${saved.step + 1} / ${saved.total}`;
+      card.classList.add('is-started');
+      ring.classList.add('is-started');
+      const href = `${card.pathname}#${saved.stepId}`;
+      card.href = href;
+      ring.href = href;
+      resume ??= card;
+    } else {
+      unread ??= card;
+      continue;
+    }
+  }
+  const startTarget = resume ?? (Object.keys(progress).length ? unread : undefined);
+  if (startTarget) {
+    const start = document.querySelector<HTMLAnchorElement>('#start')!;
+    start.href = startTarget.href;
+    document.querySelector('#start-label')!.textContent = `${resume ? main.dataset.continue : main.dataset.start}: ${startTarget.dataset.topic}`;
+  }
+
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   document.documentElement.classList.add('js');
 
@@ -201,7 +224,9 @@ const sources = [...new Set(stories.flatMap((story) => story.source.split(' · '
   const items = [...cards.children] as HTMLElement[];
   const observer = new IntersectionObserver((entries) => {
     for (const entry of entries) {
-      if (entry.isIntersecting) dots.forEach((dot, i) => dot.classList.toggle('on', items[i] === entry.target));
+      if (!entry.isIntersecting) continue;
+      entry.target.classList.add('seen');
+      dots.forEach((dot, i) => dot.classList.toggle('on', items[i] === entry.target));
     }
   }, { root: cards, threshold: 0.6 });
   for (const item of items) observer.observe(item);

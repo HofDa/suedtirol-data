@@ -46,24 +46,27 @@ const next = nextStory(lang, page);
   <link rel="alternate" hreflang="it" href={pathOf('it', page)} />
   <link rel="alternate" hreflang="lld" href={pathOf('lld', page)} />
 </head>
-<body data-view="story" data-page={page}>
+<body data-view="story" data-page={page} data-resume={t('Weiterlesen bei', 'Riprendi dal passo', 'Lí inant pro le pas')} data-resume-go={t('Fortsetzen', 'Riprendi', 'Jí inant')} data-done={t('Geschichte geschafft!', 'Storia completata!', 'Storia fata!')}>
   <header class="site-header">
+    <div class="progress" aria-hidden="true">{steps.map(() => <i></i>)}</div>
     <div class="header-inner">
-      <a class="brand" href={pathOf(lang)} aria-label={`${site} – ${t('Alle Themen', 'Tutti i temi', 'Duć i tematics')}`}>
-        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 26 12 10l6 9 4-5 8 12Z" /></svg>
-        <span>{title}</span>
+      <a class="brand story-brand" href={pathOf(lang)} aria-label={`${site} – ${t('Alle Geschichten', 'Tutte le storie', 'Dutes les stories')}`}>
+        <span class="back-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg></span>
+        <span class="brand-title">{title}</span>
       </a>
       <div class="views" role="tablist" aria-label={t('Ansicht', 'Vista', 'Vijualisaziun')}>
         <button type="button" role="tab" data-view="story" aria-selected="true" aria-controls="story">{t('Geschichte', 'Storia', 'Storia')}</button>
         <button type="button" role="tab" data-view="explore" aria-selected="false" aria-controls="explore">{t('Erkunden', 'Esplora', 'Descurí')}</button>
       </div>
-      <nav class="lang" aria-label={t('Sprache', 'Lingua', 'Lingaz')}>
-        <a href={pathOf('de', page)} lang="de" aria-current={lang === 'de' ? 'page' : undefined}>DE</a>
-        <a href={pathOf('it', page)} lang="it" aria-current={lang === 'it' ? 'page' : undefined}>IT</a>
-        <a href={pathOf('lld', page)} lang="lld" title="Ladin" aria-current={lang === 'lld' ? 'page' : undefined}>LAD</a>
-      </nav>
+      <details class="menu lang-menu">
+        <summary aria-label={t('Sprache wählen', 'Scegli la lingua', 'Tó ora le lingaz')}>{lang === 'lld' ? 'LAD' : lang.toUpperCase()}<svg viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" /></svg></summary>
+        <nav class="menu-panel lang" aria-label={t('Sprache', 'Lingua', 'Lingaz')}>
+          <a href={pathOf('de', page)} lang="de" data-base={pathOf('de', page)} aria-current={lang === 'de' ? 'page' : undefined}>Deutsch</a>
+          <a href={pathOf('it', page)} lang="it" data-base={pathOf('it', page)} aria-current={lang === 'it' ? 'page' : undefined}>Italiano</a>
+          <a href={pathOf('lld', page)} lang="lld" data-base={pathOf('lld', page)} aria-current={lang === 'lld' ? 'page' : undefined}>Ladin</a>
+        </nav>
+      </details>
     </div>
-    <div class="progress" aria-hidden="true">{steps.map(() => <i></i>)}</div>
   </header>
 
   <main>
@@ -72,6 +75,15 @@ const next = nextStory(lang, page);
         <slot name="stage" />
         <button type="button" class="tap tap-prev" aria-hidden="true" tabindex="-1"></button>
         <button type="button" class="tap tap-next" aria-hidden="true" tabindex="-1"></button>
+        <p class="read-hint" aria-hidden="true" data-touch={t('Gedrückt halten und fahren, um Werte abzulesen', 'Tieni premuto e scorri per leggere i valori', 'Tigní smacé y jí sura por lí i valurs')} data-mouse={t('Mit der Maus über die Grafik fahren, um Werte abzulesen', 'Passa col mouse sul grafico per leggere i valori', 'Jí cun la mëda sura le grafich por lí i valurs')}></p>
+        <div class="coach" hidden>
+          <div class="coach-zone coach-prev"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>{t('Zurück', 'Indietro', 'Zoruch')}</span></div>
+          <div class="coach-zone coach-next">
+            <svg class="coach-hand" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11V5a2 2 0 0 1 4 0v5l4 1a2 2 0 0 1 1.5 2.3L17.5 19H10l-3.5-5a1.6 1.6 0 0 1 2.5-2Z" /></svg>
+            <strong>{t('Tippen für weiter', 'Tocca per andare avanti', 'Tocé por jí inant')}</strong>
+            <small>{t('oder zur Seite wischen', 'o scorri di lato', 'o scorí da na pert')}</small>
+          </div>
+        </div>
       </div>
 
       <div class="captions" id="captions">
@@ -100,8 +112,9 @@ const next = nextStory(lang, page);
         <div class="step-nav">
           <button type="button" id="prev" aria-label={t('Zurück', 'Indietro', 'Zoruch')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
           <span id="step-count" class="step-count">1 / {steps.length}</span>
-          <button type="button" id="music" aria-pressed="false" hidden><span aria-hidden="true">♫</span> {t('Musik', 'Musica', 'Musiga')}</button>
-          <button type="button" id="next" aria-label={t('Weiter', 'Avanti', 'Inant')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
+          <button type="button" id="music" aria-pressed="false" hidden><span aria-hidden="true">♫</span> <span class="music-label">{t('Musik', 'Musica', 'Musiga')}</span></button>
+          <button type="button" id="share" aria-label={t('Diesen Schritt teilen', 'Condividi questo passo', 'Condivider chësc pas')} data-copied={t('Link kopiert', 'Link copiato', 'Link copié')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></svg></button>
+          <button type="button" id="next" aria-label={t('Weiter', 'Avanti', 'Inant')}><span class="next-label" aria-hidden="true">{t('Weiter', 'Avanti', 'Inant')}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
         </div>
       </div>
     </section>

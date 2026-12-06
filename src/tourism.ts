@@ -99,6 +99,10 @@ function renderMap() {
     const value = state.mode === 'nights' ? places[id].nights[index] : changeOf(id, index);
     const step = value == null ? -1 : bins.findLastIndex((start) => value >= start);
     path.style.fill = step < 0 ? 'var(--nodata-fill)' : `var(${prefix}${step})`;
+    path.dataset.tipLabel = name(id);
+    path.dataset.tip = value == null ? t('keine Daten', 'nessun dato', 'degügn dac')
+      : state.mode === 'nights' ? `${format.format(value)} ${t('Übernachtungen', 'pernottamenti', 'pernotamënc')}` : `${pct.format(value)} %`;
+    path.dataset.tipSub = state.mode === 'nights' ? String(state.year) : `${state.year} ${t('zum Vorjahr', 'sull’anno prima', 'cun l’ann dant')}`;
     path.classList.toggle('selected', id === state.selected);
     path.classList.toggle('hl', state.focus.has(id));
   }
@@ -293,8 +297,11 @@ function drawTrend(position: number) {
   headLabel.setAttribute('text-anchor', x > trend.W - 90 ? 'end' : x < 90 ? 'start' : 'middle');
 }
 
+const trendSvg = $<SVGSVGElement>('.layer-trend svg');
 function showTrend(to: number, stepId: string) {
   const target = indexOf(to);
+  // Only the part of the curve drawn so far can be read.
+  trendSvg.dataset.limit = String(to);
   const from = trendPosition;
   cancelAnimationFrame(trendFrame);
   head.classList.toggle('warm', stepId === 'crash');

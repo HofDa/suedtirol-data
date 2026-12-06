@@ -17,7 +17,7 @@ const paths = geoPath(geoMercator().fitExtent([[8, 8], [732, 432]], boundaries))
 ---
 <div class="map-wrap" id="map-wrap">
   {badge != null && <output class="year-badge" data-year>{badge}</output>}
-  <svg id="municipal-map" viewBox="0 0 740 440" role="img" aria-label={label}>
+  <svg id="municipal-map" viewBox="0 0 740 440" role="img" aria-label={label} data-readout="xy">
     {boundaries.features.map((feature) => <path data-place={feature.properties.id} d={paths(feature)}></path>)}
   </svg>
   <div class="map-labels" id="map-labels" aria-hidden="true"></div>

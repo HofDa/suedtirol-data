@@ -110,6 +110,12 @@ const steps: Step[] = [
 ];
 
 const list = byPigs.map(([id]) => [id, name(id)] as const).sort((a, b) => a[1].localeCompare(b[1], locale));
+/* Readable years in the history chart: hammers with the seal, and all hammers where known */
+const historyRows = (year: number, value: number) => JSON.stringify([
+  ['var(--ui-action)', t('mit g.g.A.-Siegel', 'con marchio IGP', 'cun le sigil IGP'), number.format(value)],
+  ...(totalOf(year) != null ? [['var(--ink-2)', t('alle Hammen', 'tutte le baffe', 'dutes les baffes'), number.format(totalOf(year)!)]] : []),
+]);
+
 ---
 <StoryPage {lang} page="speck" title={story.topic} description={story.question} {steps}>
   <Fragment slot="stage">
@@ -144,13 +150,18 @@ const list = byPigs.map(([id]) => [id, name(id)] as const).sort((a, b) => a[1].l
     </div>
 
     <div class="layer layer-history" aria-hidden="true">
-      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg">
+      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg" data-readout="x">
         {[2e6, 4e6, 6e6, 8e6].map((v) => <g class="grid"><line x1={L} x2={R} y1={hy(v)} y2={hy(v)} /></g>)}
         <line class="baseline" x1={L} x2={R} y1={B} y2={B} />
         {years.map((year, i) => {
           const value = totalOf(year);
           return value == null ? null : <rect class="tbar" style={`--i:${i}`} x={bx(i) - 2} width={bw + 4} y={hy(value)} height={B - hy(value)} rx="3" />;
         })}
+        {d.igpSeries.map((p, i) => (
+          <g class="hit-col" data-tip-label={`${p.year} · ${t('Hammen', 'baffe', 'baffes')}`} data-tip-rows={historyRows(p.year, p.value)}>
+            <rect x={L + i * band} y={T} width={band} height={B - T} />
+          </g>
+        ))}
         {d.igpSeries.map((p, i) => <rect class:list={['vbar', 'igp', { peak: i === iPeak }]} style={`--i:${i}`} x={bx(i)} width={bw} y={hy(p.value)} height={B - hy(p.value)} rx="3" />)}
         {years.filter((y) => y % 5 === 0).map((year) => <text class="xlabel" x={bx(years.indexOf(year)) + bw / 2} y={B + 22}>{year}</text>)}
         {[2e6, 4e6, 6e6, 8e6].map((v) => <text class="ylabel" x={L - 8} y={hy(v) + 5}>{v / 1e6}</text>)}
@@ -314,8 +325,8 @@ const list = byPigs.map(([id]) => [id, name(id)] as const).sort((a, b) => a[1].l
   .pen { padding: 10px; border: 2px solid var(--line); border-radius: 14px; }
   .pen-title { margin: 0 0 8px; font-size: .8125rem; font-weight: 650; }
   .pen-title b { display: block; font: 700 clamp(1.4rem, 5cqh, 2.2rem)/1 var(--font-display); color: var(--ui-action); }
-  .pen-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(10px, 2.9cqh, 24px), 1fr)); gap: 2px; }
-  .pen:first-child .pen-grid { grid-template-columns: repeat(2, minmax(0, clamp(10px, 2.9cqh, 24px))); }
+  .pen-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(12px, 4.4cqh, 28px), 1fr)); gap: 3px 2px; }
+  .pen:first-child .pen-grid { grid-template-columns: repeat(2, minmax(0, clamp(12px, 4.4cqh, 28px))); }
   .pen .pig.local { background: linear-gradient(270deg, var(--warm) var(--fill), var(--line) var(--fill)); }
   .layer-farms .herd-key { margin-top: 10px; }
 

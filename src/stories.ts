@@ -2,6 +2,7 @@
 // from here, so a new story only needs an entry in this list (plus its page and component).
 import { survey } from './butterflies';
 import apples from './data/apples.json';
+import land from './data/land.json';
 import tourism from './data/tourism.json';
 import * as speck from './speck-data';
 import { localeOf, translator, type Lang, type Page } from './i18n';
@@ -100,8 +101,30 @@ export function butterflyStory(lang: Lang): Story {
   };
 }
 
+export function landStory(lang: Lang): Story {
+  const t = translator(lang);
+  const decimal = new Intl.NumberFormat(localeOf(lang), { maximumFractionDigits: 1 });
+  const number = new Intl.NumberFormat(localeOf(lang));
+  const net = land.soil.province.net.reduce((a, b) => a + b, 0);
+  const years = (land.prices.province.central[1] * 70) / land.wages.median.at(-1)!;
+  return {
+    page: 'land',
+    topic: t('Boden & Wohnen', 'Suolo e casa', 'Tera y ćiasa'),
+    question: t('Wie viel Land verbauen wir, und was kostet Wohnen?', 'Quanto suolo consumiamo, e quanto costa una casa?', 'Cotan de tera fabricunse, y cotan costa na ćiasa?'),
+    period: `${land.soil.periods[0][0]}–${land.soil.year}`,
+    source: 'ISPRA · ASTAT',
+    facts: [
+      { value: `+${number.format(Math.round(net))} ha`, label: t(`versiegelt seit ${land.soil.periods[0][0]}`, `di suolo consumato dal ${land.soil.periods[0][0]}`, `fabricá dal ${land.soil.periods[0][0]}`) },
+      { value: `${decimal.format(years)}`, label: t('Jahresgehälter für 70 m² im Ortskern', 'stipendi annui per 70 m² in centro', 'paiamënc anuai por 70 m² tl zënter') },
+      { value: `${decimal.format(land.soil.province.share)} %`, label: t('der Landesfläche sind verbaut', 'del territorio è consumato', 'dla superfice é fabricada') },
+    ],
+    // Net land take per ISPRA period, as hectares per year.
+    preview: { kind: 'bars', values: land.soil.periods.map(([from, to], i) => land.soil.province.net[i] / (to - from)) },
+  };
+}
+
 /** All stories in reading order. */
-export const storiesFor = (lang: Lang): Story[] => [tourismStory(lang), applesStory(lang), speckStory(lang), butterflyStory(lang)];
+export const storiesFor = (lang: Lang): Story[] => [tourismStory(lang), applesStory(lang), speckStory(lang), landStory(lang), butterflyStory(lang)];
 
 /** The story to suggest after `page`; wraps around to the first. */
 export function nextStory(lang: Lang, page: Story['page']) {
