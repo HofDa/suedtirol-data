@@ -2,6 +2,7 @@
 // from here, so a new story only needs an entry in this list (plus its page and component).
 import { survey } from './butterflies';
 import apples from './data/apples.json';
+import emigration from './data/emigration.json';
 import guestData from './data/guests.json';
 import land from './data/land.json';
 import tourism from './data/tourism.json';
@@ -150,8 +151,31 @@ export function guestsStory(lang: Lang): Story {
   };
 }
 
+export function emigrationStory(lang: Lang): Story {
+  const t = translator(lang);
+  const number = new Intl.NumberFormat(localeOf(lang));
+  const decimal = new Intl.NumberFormat(localeOf(lang), { maximumFractionDigits: 1 });
+  const { series, reports } = emigration;
+  const peak = Math.max(...series.itEmi);
+  const peakYear = series.years[series.itEmi.indexOf(peak)];
+  const eduRatio = reports.ams.educationEmigrationPct.matura / reports.ams.educationEmigrationPct.vocational;
+  return {
+    page: 'emigration',
+    topic: t('Abwanderung', 'Emigrazione', 'Emigraziun'),
+    question: t('Warum gehen so viele Junge – und wer kommt zurück?', 'Perché tanti giovani se ne vanno – e chi torna?', 'Ciuldí và pa tan de jogn demez – y chi vëgn zoruch?'),
+    period: `${series.years[0]}–${series.years.at(-1)}`,
+    source: 'ISTAT · ASTAT · ' + t('Arbeitsmarktservice', 'Mercato del lavoro', 'Marcé dl laur'),
+    facts: [
+      { value: number.format(reports.aire.total), label: t(`im Auslandsregister AIRE (${reports.aire.year}, +${decimal.format(reports.aire.growthSince2014Pct)} % seit 2014)`, `iscritti all’AIRE (${reports.aire.year}, +${decimal.format(reports.aire.growthSince2014Pct)} % dal 2014)`, `scric tl AIRE (${reports.aire.year}, +${decimal.format(reports.aire.growthSince2014Pct)} % dal 2014)`) },
+      { value: number.format(peak), label: t(`italienische Staatsbürger verließen Südtirol ${peakYear} ins Ausland`, `cittadini italiani hanno lasciato l’Alto Adige per l’estero nel ${peakYear}`, `zitadins talians à lascé Südtirol por l’ester tl ${peakYear}`) },
+      { value: `${decimal.format(eduRatio)}×`, label: t('so oft wandern junge Erwachsene mit Matura ab wie mit Lehre', 'più spesso emigrano i giovani con maturità rispetto all’apprendistato', 'plü gonot va demez i jogn cun matura co cun n mistier') },
+    ],
+    preview: { kind: 'line', values: series.itEmi },
+  };
+}
+
 /** All stories in reading order. */
-export const storiesFor = (lang: Lang): Story[] => [tourismStory(lang), applesStory(lang), speckStory(lang), landStory(lang), guestsStory(lang), butterflyStory(lang)];
+export const storiesFor = (lang: Lang): Story[] => [tourismStory(lang), applesStory(lang), speckStory(lang), landStory(lang), guestsStory(lang), emigrationStory(lang), butterflyStory(lang)];
 
 /** The story to suggest after `page`; wraps around to the first. */
 export function nextStory(lang: Lang, page: Story['page']) {

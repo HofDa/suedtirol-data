@@ -1038,3 +1038,139 @@ body[data-page='guests'] .map-wrap:not(.show-year) .year-badge { display: none; 
 .layer.enter .bed-art path { stroke-dashoffset: 0; transition: stroke-dashoffset 1.4s ease; }
 .layer.enter .bed-art .bed-moon { transition-delay: 1s; }
 @media (prefers-reduced-motion: reduce) { .history .hline path, .bed-art path { transition: none !important; stroke-dashoffset: 0; } }
+
+/* =====================================================================
+   Emigration story: AIRE grid, 24y trend, masked balance, destinations,
+   age groups, education, 10-year return, motives, scatter, closing pass
+   ===================================================================== */
+.emi-crowd { display: grid; gap: 10px; width: min(100%, calc((100cqh - 8rem) * 1.45), 480px); margin: 0 auto; }
+.emi-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: clamp(2px, .7cqw, 6px) clamp(4px, 1.4cqw, 10px); }
+.emi-p { background: var(--warm); transition: opacity .35s, background .35s; }
+.stage[data-step='born'] .emi-p.out { background: color-mix(in srgb, var(--accent) 42%, var(--surface)); }
+.emi-legend .st b { color: var(--warm); }
+.emi-legend .out b { color: var(--ink-2); }
+.emi-legend .emi-p.st { background: var(--warm); }
+.emi-legend .emi-p.out { background: color-mix(in srgb, var(--accent) 55%, var(--surface)); }
+.stage[data-step='start'] .emi-legend { opacity: .0; pointer-events: none; transition: opacity .3s; }
+.stage[data-step='born'] .emi-legend { opacity: 1; transition: opacity .35s; }
+.emi-crowd.reading .emi-p:not(.is-read) { opacity: .35; }
+@media (prefers-reduced-motion: no-preference) {
+  .layer.enter .emi-grid .emi-p { animation: person-in .32s cubic-bezier(.3, 1.5, .5, 1) calc(var(--j) * 7ms) backwards; }
+}
+
+/* 24-year ISTAT trend */
+.emi-trend .emi-deficit { fill: color-mix(in srgb, var(--warm) 14%, transparent); opacity: 0; transition: opacity .9s ease .5s; }
+.layer.enter .emi-trend .emi-deficit { opacity: 1; }
+.emi-trend .emi-flip { stroke: var(--ink-2); stroke-width: 1.2; stroke-dasharray: 4 3; opacity: .7; }
+.emi-trend .tline path { fill: none; stroke: var(--c); stroke-width: 2.8; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.layer.enter .emi-trend .tline path { stroke-dashoffset: 0; transition: stroke-dashoffset 1.5s ease; }
+.emi-trend .tline circle { fill: var(--c); }
+.emi-trend .tline.emi { --c: var(--warm); }
+.emi-trend .tline.imm { --c: var(--accent); }
+.emi-trend .tline text { font-size: 12.5px; font-weight: 700; fill: var(--c); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+
+/* Masked migration balance (diverging bars) */
+.emi-mask .zero-line { stroke: var(--ink); stroke-width: 1.5; }
+.emi-mask .mask-for { fill: var(--accent); }
+.emi-mask .mask-it { fill: var(--warm); }
+.emi-mask .mask-total-dot { fill: var(--surface); stroke: var(--ink); stroke-width: 2.4; }
+.emi-mask .mask-cat { font: 700 12.5px var(--font-ui); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+.emi-mask .mask-cat.pos { fill: var(--accent); }
+.emi-mask .mask-cat.neg { fill: var(--warm); }
+.land-key i.mask-dot-key { width: 10px; height: 10px; border-radius: 50%; background: var(--surface); border: 2.2px solid var(--ink); }
+.emi-mask.reading .hit-col:not(.is-read) .vbar { opacity: .35; }
+
+/* Destinations paired horizontal bars */
+.layer-countries { gap: 12px; }
+.emi-dests { display: grid; gap: clamp(8px, 2.2cqh, 18px); width: min(100%, 620px); margin: 0 auto; }
+.dest-row { display: grid; grid-template-columns: minmax(105px, 145px) 1fr; gap: 10px; align-items: center; transition: opacity .15s; }
+.dest-name { font-size: .875rem; font-weight: 700; text-align: right; }
+.dest-bars { display: grid; gap: 4px; }
+.dest-track { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; }
+.dest-track i { display: block; height: 12px; width: calc(var(--w) * 100%); border-radius: 4px; transform-origin: left; }
+.dest-track.new i { background: var(--warm); }
+.dest-track.stock i { background: color-mix(in srgb, var(--ink-2) 38%, var(--surface)); }
+.dest-track span { font-size: .75rem; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 44px; color: var(--ink-2); }
+.dest-track.new span { color: var(--warm); }
+.emi-dests.reading .dest-row:not(.is-read) { opacity: .4; }
+.land-key i.dest-key { width: 12px; height: 12px; border-radius: 3px; margin-left: 8px; }
+.land-key i.dest-key.new { background: var(--warm); }
+.land-key i.dest-key.stock { background: color-mix(in srgb, var(--ink-2) 45%, var(--surface)); }
+.land-key i.dest-key.in { background: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .layer.enter .dest-track i { animation: bar-grow .7s cubic-bezier(.2, .8, .2, 1) calc(var(--i) * 80ms) backwards; }
+  @keyframes bar-grow { from { transform: scaleX(0); } }
+}
+
+/* Age groups (DACH 2023) */
+.emi-age .age-out { fill: color-mix(in srgb, var(--warm) 68%, var(--surface)); }
+.emi-age .age-out.max { fill: var(--warm); }
+.emi-age .age-in { fill: var(--accent); }
+.emi-age.reading .hit-col:not(.is-read) .vbar { opacity: .35; }
+
+/* Education 100-figure comparison */
+.layer-edu { gap: 10px; }
+.edu-shares { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(14px, 4cqw, 44px); width: min(100%, calc((100cqh - 8rem) * 2), 680px); margin: 0 auto; }
+.edu-card { margin: 0; display: grid; gap: 8px; align-content: start; transition: opacity .15s; }
+.edu-card figcaption { font-size: .875rem; font-weight: 700; }
+.edu-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: clamp(2px, .5cqw, 4px); }
+.edu-p { background: color-mix(in srgb, var(--ink-2) 18%, transparent); }
+.edu-p.gone { background: var(--accent); }
+.edu-card.mat .edu-p.gone { background: var(--warm); }
+.edu-val { font-size: .8125rem; color: var(--ink-2); }
+.edu-val b { font: 700 clamp(1.4rem, 5cqh, 2.2rem)/1 var(--font-display); color: var(--accent); margin-right: 3px; }
+.edu-card.mat .edu-val b { color: var(--warm); }
+.edu-shares.reading .edu-card:not(.is-read) { opacity: .4; }
+@media (prefers-reduced-motion: no-preference) {
+  .layer.enter .edu-p.gone { animation: person-in .35s cubic-bezier(.3, 1.5, .5, 1) calc(var(--i) * 300ms + var(--j) * 18ms) backwards; }
+}
+
+/* 10-year return rate (20 large silhouettes) */
+.layer-return { gap: 12px; }
+.return-box { display: grid; gap: 14px; width: min(100%, calc((100cqh - 8rem) * 2.1), 560px); margin: 0 auto; }
+.return-grid { display: grid; grid-template-columns: repeat(var(--cols), 1fr); gap: clamp(6px, 1.8cqw, 14px); }
+.ret-p.back { background: var(--accent); }
+.ret-p.away { background: var(--warm); }
+.return-legend .back b { color: var(--accent); }
+.return-legend .away b { color: var(--warm); }
+.return-box.reading .ret-p:not(.is-read) { opacity: .35; }
+@media (prefers-reduced-motion: no-preference) {
+  .layer.enter .return-grid .ret-p { animation: person-in .4s cubic-bezier(.3, 1.5, .5, 1) calc(var(--j) * 28ms) backwards; }
+}
+
+/* Motives horizontal bars */
+.layer-reasons { gap: 10px; }
+.emi-reasons .hbar-row.tone-warm i { background: var(--warm); }
+.emi-reasons .hbar-row.tone-accent i { background: var(--accent); }
+.emi-reasons .hbar-row.tone-neutral i { background: color-mix(in srgb, var(--ink-2) 55%, var(--surface)); }
+.emi-reasons .hbar-row.grp-youth:first-of-type { margin-top: 4px; }
+
+/* Scatter regression line */
+.emi-scatter .reg-line { stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: .65; }
+
+/* Closing mountain-pass line art */
+.pass-art { width: min(60%, 260px); height: auto; margin: auto; overflow: visible; }
+.pass-art path { fill: none; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.pass-art .pass-peaks { stroke: var(--accent); }
+.pass-art .pass-road, .pass-art .pass-arrow { stroke: var(--warm); }
+.layer.enter .pass-art path { stroke-dashoffset: 0; transition: stroke-dashoffset 1.3s ease; }
+.layer.enter .pass-art .pass-road { transition-delay: .45s; }
+.layer.enter .pass-art .pass-arrow { transition-delay: 1.15s; }
+
+/* Explore sparkline */
+.detail-spark { margin: 4px 0 6px; padding: 10px 12px 8px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }
+.emi-spark-svg { width: 100%; height: auto; display: block; }
+.emi-spark-legend { display: flex; justify-content: center; gap: 14px; margin-top: 4px; font-size: .72rem; color: var(--ink-2); }
+.emi-spark-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.emi-spark-legend i { width: 9px; height: 9px; border-radius: 2px; }
+
+@media (max-width: 899px) {
+  .emi-trend .tline text, .emi-mask .mask-cat { font-size: 17px; }
+  .dest-row { grid-template-columns: minmax(90px, 118px) 1fr; gap: 8px; }
+  .dest-name { font-size: .8125rem; }
+  .layer-countries .layer-title, .layer-reasons .layer-title { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .emi-trend .tline path, .pass-art path { transition: none !important; stroke-dashoffset: 0; }
+  .emi-trend .emi-deficit { transition: none !important; opacity: 1; }
+}

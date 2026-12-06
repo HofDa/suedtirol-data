@@ -16,7 +16,7 @@ const LADIN_NAMES: Record<string, string> = {
 
 export const langOf = (value: string | null | undefined): Lang => (value === 'it' || value === 'lld' ? value : 'de');
 export const localeOf = (lang: Lang) => (lang === 'it' ? 'it-IT' : 'de-IT');
-export type Page = 'hub' | 'tourism' | 'apples' | 'speck' | 'butterflies' | 'land' | 'guests';
+export type Page = 'hub' | 'tourism' | 'apples' | 'speck' | 'butterflies' | 'land' | 'guests' | 'emigration';
 export const routes: Record<Page, Record<Lang, string>> = {
   butterflies: { de: '/schmetterlinge/', it: '/it/farfalle/', lld: '/lld/paoi/' },
   hub: { de: '/', it: '/it/', lld: '/lld/' },
@@ -25,6 +25,7 @@ export const routes: Record<Page, Record<Lang, string>> = {
   speck: { de: '/speck/', it: '/it/speck/', lld: '/lld/spech/' },
   guests: { de: '/unsichtbare-bevoelkerung/', it: '/it/popolazione-invisibile/', lld: '/lld/popolaziun-nia-vijibla/' },
   land: { de: '/boden-wohnen/', it: '/it/suolo-casa/', lld: '/lld/tera-ciasa/' },
+  emigration: { de: '/abwanderung/', it: '/it/emigrazione/', lld: '/lld/emigraziun/' },
 };
 export const pathOf = (lang: Lang, page: Page = 'hub') =>
   import.meta.env.BASE_URL.replace(/\/$/, '') + routes[page][lang];

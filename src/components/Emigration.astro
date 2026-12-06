@@ -1,0 +1,640 @@
+---
+import emigration from '../data/emigration.json';
+import land from '../data/land.json';
+import { localeOf, nameOf, translator, type Lang } from '../i18n';
+import MunicipalMap from './MunicipalMap.astro';
+import StoryPage, { type Step } from './StoryPage.astro';
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const t = translator(lang);
+const locale = localeOf(lang);
+const number = new Intl.NumberFormat(locale);
+const whole = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
+const decimal = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+const oneDecimal = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const twoDecimal = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+type LandPlace = (typeof land.places)[keyof typeof land.places];
+type EmiPlace = (typeof emigration.municipal.places)[keyof typeof emigration.municipal.places];
+const landPlaces = land.places as Record<string, LandPlace>;
+const emiPlaces = emigration.municipal.places as Record<string, EmiPlace>;
+const ids = Object.keys(emiPlaces);
+const name = (id: string) => nameOf(landPlaces[id], id, lang);
+const people = (v: number) => number.format(Math.round(v));
+const signedInt = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${number.format(Math.abs(Math.round(v)))}`;
+const perMille = (v: number) => `${oneDecimal.format(v)} ‰`;
+const sum = (arr: number[]) => arr.reduce((a, b) => a + b, 0);
+
+/* ---------- 1. AIRE stock & birthplace nuance (ASTAT 18/2026 + Landtagsanfrage 1633/26) ---------- */
+const { aire, ams, suedstern, youth } = emigration.reports;
+const bornStPct = (aire.bornInSouthTyrol / aire.total) * 100;
+const bornOutPct = (aire.bornOutsideSouthTyrol / aire.total) * 100;
+const bornStIcons = Math.round(bornStPct); // 44 of 100
+
+/* ---------- 2. 24-year ISTAT time series (2002–2025) ---------- */
+const { series } = emigration;
+const sYears = series.years;
+const firstYear = sYears[0];
+const lastYear = sYears.at(-1)!;
+const lastFinalYear = series.provisionalYear - 1;
+const lowEmiIdx = series.itEmi.reduce((best, v, i) => (v < series.itEmi[best] ? i : best), 0);
+const peakEmiIdx = series.itEmi.reduce((best, v, i) => (v > series.itEmi[best] ? i : best), 0);
+const emiMultiplier = series.itEmi[peakEmiIdx] / series.itEmi[lowEmiIdx];
+const flipIdx = sYears.findIndex((_, i) => series.itImm[i] < series.itEmi[i]);
+const flipYear = sYears[flipIdx];
+const deficitYears = sYears.length - flipIdx;
+
+/* ---------- 3. Masked balance (2019–2025: Italian vs. foreign citizens) ---------- */
+const mStart = sYears.indexOf(emigration.municipal.years[0]);
+const recentYears = sYears.slice(mStart);
+const maskData = recentYears.map((year, k) => {
+  const i = mStart + k;
+  const itNet = series.itImm[i] - series.itEmi[i];
+  const forNet = series.forImm[i] - series.forEmi[i];
+  return { year, itNet, forNet, allNet: itNet + forNet, itEmi: series.itEmi[i], itImm: series.itImm[i] };
+});
+const itNet7y = sum(maskData.map((d) => d.itNet));
+const forNet7y = sum(maskData.map((d) => d.forNet));
+const itEmi7y = sum(maskData.map((d) => d.itEmi));
+const itImm7y = sum(maskData.map((d) => d.itImm));
+
+/* ---------- 4. Destination countries (ASTAT 18/2026) ---------- */
+const dachStockPct = aire.destinations.germany + aire.destinations.austria + aire.destinations.switzerland;
+const dachNewPct = aire.new2024.destinations.austria + aire.new2024.destinations.germany + aire.new2024.destinations.switzerland;
+const destRows = [
+  { key: 'at', label: t('Österreich', 'Austria', 'Austria'), newPct: aire.new2024.destinations.austria, stockPct: aire.destinations.austria },
+  { key: 'de', label: t('Deutschland', 'Germania', 'Germania'), newPct: aire.new2024.destinations.germany, stockPct: aire.destinations.germany },
+  { key: 'ch', label: t('Schweiz', 'Svizzera', 'Svizera'), newPct: aire.new2024.destinations.switzerland, stockPct: aire.destinations.switzerland },
+  { key: 'eu', label: t('Übriges Europa', 'Resto d’Europa', 'Rest d’Europa'), newPct: aire.new2024.destinations.otherEurope, stockPct: aire.destinations.otherEurope },
+  { key: 'wo', label: t('Übrige Welt', 'Resto del mondo', 'Rest dl monn'), newPct: aire.new2024.destinations.otherWorld, stockPct: aire.destinations.america + aire.destinations.asia + aire.destinations.africa + aire.destinations.oceania },
+];
+const destMax = Math.max(...destRows.flatMap((d) => [d.newPct, d.stockPct]));
+
+/* ---------- 5. Age brackets in DACH flows (ASTAT Tab. 5.2, 2023) ---------- */
+const { flows2023 } = emigration;
+const dachKeys = ['austria', 'germany', 'switzerland'] as const;
+const ageRows = flows2023.ageGroups.map((label, idx) => {
+  const outAt = flows2023.origins.austria.out[idx];
+  const outDe = flows2023.origins.germany.out[idx];
+  const outCh = flows2023.origins.switzerland.out[idx];
+  const inAt = flows2023.origins.austria.in[idx];
+  const inDe = flows2023.origins.germany.in[idx];
+  const inCh = flows2023.origins.switzerland.in[idx];
+  const out = outAt + outDe + outCh;
+  const inn = inAt + inDe + inCh;
+  return { label, out, in: inn, net: inn - out, outAt, outDe, outCh, inAt, inDe, inCh };
+});
+const dachTotalOut = sum(dachKeys.map((k) => flows2023.origins[k].outTotal));
+const dachTotalIn = sum(dachKeys.map((k) => flows2023.origins[k].inTotal));
+const dachTotalNet = dachTotalIn - dachTotalOut;
+const age2029 = ageRows[1];
+const youngShareOfLoss = (Math.abs(age2029.net) / Math.abs(dachTotalNet)) * 100;
+const atYoungRatio = age2029.outAt / age2029.inAt;
+
+/* ---------- 6. Education & return (Arbeitsmarkt-News 10/2025) ---------- */
+const eduRatio = ams.educationEmigrationPct.matura / ams.educationEmigrationPct.vocational;
+const eduCards = [
+  { key: 'voc', label: t('Lehre / Fachschule', 'Apprendistato / scuola prof.', 'Imparé n mistier / scora prof.'), pct: ams.educationEmigrationPct.vocational },
+  { key: 'mat', label: t('Matura', 'Maturità', 'Matura'), pct: ams.educationEmigrationPct.matura },
+];
+const returnCols = 10; // 20 figures: 5 back (25%), 15 still abroad (75%)
+const returnBackCount = Math.round((ams.returnAfter10YearsPct / 100) * 20);
+
+/* ---------- 7. Survey motives (Südstern/Uni Innsbruck 2026 & ASTAT Jugendstudie 2026) ---------- */
+const reasonRows = [
+  { key: 'engage', label: t('Möchten sich für Südtirol engagieren', 'Vogliono impegnarsi per l’Alto Adige', 'Ô s’impëgné por Südtirol'), pct: suedstern.wantToEngagePct, group: 'suedstern', tone: 'accent' },
+  { key: 'wages', label: t('Bewerten das Lohnniveau kritisch', 'Giudicano critico il livello salariale', 'Valutëia i paiamënc en moda critica'), pct: suedstern.wagesCriticalPct, group: 'suedstern', tone: 'warm' },
+  { key: 'identity', label: t('Fühlen sich weiter als Südtiroler', 'Si sentono ancora altoatesini', 'Se sënt ćiamó Südtirolers'), pct: suedstern.identifySouthTyroleanPct, group: 'suedstern', tone: 'accent' },
+  { key: 'return', label: t('Erwägen Rückkehr (ohne konkreten Plan)', 'Valutano il rientro (senza piano)', 'Pënsa da torné (zënza plan concret)'), pct: suedstern.considerReturnPct, group: 'suedstern', tone: 'neutral' },
+  { key: 'cost', label: t('Jugend im Land: Sorge um Lebenshaltung', 'Giovani in provincia: costo della vita', 'Jogn tl paîsc: cost dla vita'), pct: youth.worryCostOfLivingPct, group: 'youth', tone: 'warm' },
+  { key: 'housing', label: t('Jugend im Land: Sorge um Wohnungssuche', 'Giovani in provincia: ricerca casa', 'Jogn tl paîsc: ćiafé na ćiasa'), pct: youth.worryHousingPct, group: 'youth', tone: 'warm' },
+];
+
+/* ---------- 8. Municipalities & apartment-price correlation (116 places) ---------- */
+const byRate = [...ids].sort((a, b) => emiPlaces[b].itEmiRate - emiPlaces[a].itEmiRate);
+const byNet = [...ids].sort((a, b) => emiPlaces[a].itNetRate - emiPlaces[b].itNetRate); // most negative first
+const priceOf = (id: string) => landPlaces[id].value.central[1];
+const rateOf = (id: string) => emiPlaces[id].itEmiRate;
+const xs = ids.map(priceOf);
+const ys = ids.map(rateOf);
+const meanX = sum(xs) / ids.length;
+const meanY = sum(ys) / ids.length;
+const covXY = ids.reduce((acc, _, i) => acc + (xs[i] - meanX) * (ys[i] - meanY), 0);
+const varX = ids.reduce((acc, _, i) => acc + (xs[i] - meanX) ** 2, 0);
+const varY = ids.reduce((acc, _, i) => acc + (ys[i] - meanY) ** 2, 0);
+const pearsonR = covXY / Math.sqrt(varX * varY);
+const regSlope = covXY / varX;
+const regIntercept = meanY - regSlope * meanX;
+const provinceItEmiRate = (itEmi7y / sum(series.itPop.slice(mStart))) * 1000;
+const corvara = { price: priceOf('021026'), rate: rateOf('021026') };
+const taufers = { price: priceOf('021103'), rate: rateOf('021103'), aire: aire.topRates[0].rate };
+const topFocus = byRate.slice(0, 8);
+
+/* ---------- Chart geometries ---------- */
+const W = 640, H = 400, L = 64, R = 620, T = 40, B = 348;
+
+// Trend (2002–2025)
+const trMax = 2800;
+const tx = (year: number) => L + ((year - firstYear) / (lastYear - firstYear)) * (R - L);
+const ty = (v: number) => B - (v / trMax) * (B - T);
+const trStep = tx(firstYear + 1) - tx(firstYear);
+const emiPath = sYears.map((y, i) => `${i ? 'L' : 'M'}${tx(y).toFixed(1)},${ty(series.itEmi[i]).toFixed(1)}`).join('');
+const immPath = sYears.map((y, i) => `${i ? 'L' : 'M'}${tx(y).toFixed(1)},${ty(series.itImm[i]).toFixed(1)}`).join('');
+// Deficit polygon between emi and imm from flipYear onwards
+const deficitArea = [
+  ...sYears.slice(flipIdx).map((y, k) => `${k ? 'L' : 'M'}${tx(y).toFixed(1)},${ty(series.itEmi[flipIdx + k]).toFixed(1)}`),
+  ...sYears.slice(flipIdx).reverse().map((y, k) => `L${tx(y).toFixed(1)},${ty(series.itImm[sYears.length - 1 - k]).toFixed(1)}`),
+  'Z',
+].join('');
+const trendRows = (i: number) => JSON.stringify([
+  ['var(--warm)', t('Ausgewandert', 'Emigrati', 'Jüs demez'), people(series.itEmi[i])],
+  ['var(--accent)', t('Zugewandert', 'Rimpatriati', 'Torná'), people(series.itImm[i])],
+  ['var(--ink-2)', t('Saldo', 'Saldo', 'Saldo'), signedInt(series.itImm[i] - series.itEmi[i])],
+]);
+
+// Mask diverging chart (2019–2025)
+const mMax = 3600, mMin = -2200;
+const my = (v: number) => T + ((mMax - v) / (mMax - mMin)) * (B - T);
+const mZero = my(0);
+const mBand = (R - L) / maskData.length;
+const mBarW = Math.min(48, mBand * 0.54);
+const mx = (i: number) => L + i * mBand + (mBand - mBarW) / 2;
+const maskRows = (d: (typeof maskData)[number]) => JSON.stringify([
+  ['var(--accent)', t('Ausl. Staatsbürger', 'Cittadini stranieri', 'Zitadins foresć'), signedInt(d.forNet)],
+  ['var(--warm)', t('Ital. Staatsbürger', 'Cittadini italiani', 'Zitadins talians'), signedInt(d.itNet)],
+  ['var(--ink)', t('Saldo gesamt', 'Saldo totale', 'Saldo total'), signedInt(d.allNet)],
+]);
+
+// Age-group paired bar chart (2023 DACH)
+const aMax = 1250;
+const aBand = (R - L) / ageRows.length;
+const aBarW = Math.min(30, aBand * 0.34);
+const ax = (i: number) => L + i * aBand + aBand / 2;
+const ay = (v: number) => B - (v / aMax) * (B - T);
+const ageTipRows = (a: (typeof ageRows)[number]) => JSON.stringify([
+  ['var(--warm)', t('Wegzug nach DACH', 'Espatri in DACH', 'Demez te DACH'), people(a.out)],
+  ['var(--accent)', t('Zuzug aus DACH', 'Rientri da DACH', 'Da DACH'), people(a.in)],
+  ['var(--ink-2)', t('Saldo', 'Saldo', 'Saldo'), signedInt(a.net)],
+]);
+
+// Scatter plot: apartment price (€/m²) vs Italian emigration rate (‰)
+const spMinX = 2000, spMaxX = 13000;
+const spMaxY = 11.2;
+const sx = (p: number) => L + ((p - spMinX) / (spMaxX - spMinX)) * (R - L);
+const sy = (r: number) => B - (r / spMaxY) * (B - T);
+const scatterLabelled = [
+  { id: '021114', dx: 8, dy: 4, anchor: 'start' },   // Villanders
+  { id: '021103', dx: 8, dy: 4, anchor: 'start' },   // Taufers i.M.
+  { id: '021013', dx: 8, dy: -6, anchor: 'start' },  // Bruneck
+  { id: '021077', dx: 8, dy: 4, anchor: 'start' },   // Innichen
+  { id: '021008', dx: 8, dy: 14, anchor: 'start' },  // Bozen
+  { id: '021026', dx: -9, dy: 4, anchor: 'end' },    // Corvara
+  { id: '021061', dx: -9, dy: -6, anchor: 'end' },   // St. Ulrich
+  { id: '021117', dx: 8, dy: 4, anchor: 'start' },   // Wengen
+];
+
+/* ---------- The 12-step story ---------- */
+const steps: Step[] = [
+  {
+    id: 'start', layer: 'aire', kicker: t(`Auslandsregister ${aire.year}`, `Registro AIRE ${aire.year}`, `Register AIRE ${aire.year}`), big: people(aire.total),
+    text: t(
+      `Personen waren Ende ${aire.year} im Auslandsregister AIRE einer Südtiroler Gemeinde gemeldet – ein Plus von ${oneDecimal.format(aire.growthSince2014Pct)} % seit 2014. Mit ${oneDecimal.format(aire.per1000)} je 1.000 Einwohner liegt Südtirol dennoch leicht unter dem Italienschnitt (${oneDecimal.format(aire.italyPer1000)} ‰).`,
+      `persone erano iscritte a fine ${aire.year} all’AIRE di un comune altoatesino: +${oneDecimal.format(aire.growthSince2014Pct)} % dal 2014. Con ${oneDecimal.format(aire.per1000)} iscritti ogni 1.000 residenti, l’Alto Adige resta comunque poco sotto la media italiana (${oneDecimal.format(aire.italyPer1000)} ‰).`,
+      `porsones ê ala fin dl ${aire.year} scrites tl register AIRE de n comun de Südtirol: +${oneDecimal.format(aire.growthSince2014Pct)} % dal 2014. Cun ${oneDecimal.format(aire.per1000)} vigni 1.000 abitanc resta Südtirol zënzater puch sot la media taliana (${oneDecimal.format(aire.italyPer1000)} ‰).`,
+    ),
+  },
+  {
+    id: 'born', layer: 'aire', kicker: t('Genau hingeschaut', 'A guardare bene', 'A ciaré dër bën'), big: `${oneDecimal.format(bornOutPct)} %`, tone: 'warm',
+    text: t(
+      `dieser ${people(aire.total)} Menschen wurden gar nicht in Südtirol geboren (${people(aire.bornOutsideSouthTyrol)}), sondern etwa als Kinder ausgewanderter Familien im Ausland. Nur ${people(aire.bornInSouthTyrol)} (${oneDecimal.format(bornStPct)} %) kamen in Südtirol zur Welt – die AIRE-Gesamtzahl darf man nicht mit Ausgewanderten gleichsetzen.`,
+      `di queste ${people(aire.total)} persone non è nata in Alto Adige (${people(aire.bornOutsideSouthTyrol)}), ma per esempio all’estero da famiglie emigrate. Solo ${people(aire.bornInSouthTyrol)} (${oneDecimal.format(bornStPct)} %) sono nate in provincia: il totale AIRE non coincide con chi è partito.`,
+      `de chëstes ${people(aire.total)} porsones n’é nia nasciüdes te Südtirol (${people(aire.bornOutsideSouthTyrol)}), mo por ejëmpl a l’ester da families jüs demez. Ma ${people(aire.bornInSouthTyrol)} (${oneDecimal.format(bornStPct)} %) é nasciüdes tla provinzia: le total AIRE ne val nia tan co i emigrá.`,
+    ),
+  },
+  {
+    id: 'trend', layer: 'trend', kicker: `${firstYear}–${lastYear}`, big: `× ${oneDecimal.format(emiMultiplier)}`, tone: 'warm',
+    text: t(
+      `So stark ist die tatsächliche Abwanderung italienischer Staatsbürger aus Südtirol ins Ausland gestiegen: von ${people(series.itEmi[lowEmiIdx])} im Jahr ${sYears[lowEmiIdx]} auf ${people(series.itEmi[peakEmiIdx])} im Jahr ${sYears[peakEmiIdx]} (${lastYear} vorläufig: ${people(series.itEmi.at(-1)!)}). Bis ${flipYear - 1} kamen mehr zurück als gingen – seit ${flipYear} ist der Saldo jedes Jahr negativ.`,
+      `Di tanto è cresciuta l’emigrazione effettiva di cittadini italiani dall’Alto Adige verso l’estero: da ${people(series.itEmi[lowEmiIdx])} nel ${sYears[lowEmiIdx]} a ${people(series.itEmi[peakEmiIdx])} nel ${sYears[peakEmiIdx]} (${lastYear} provvisorio: ${people(series.itEmi.at(-1)!)}). Fino al ${flipYear - 1} i rientri superavano le partenze; dal ${flipYear} il saldo è negativo ogni anno.`,
+      `De tan é cresciüda l’emigraziun efetiva de zitadins talians da Südtirol a l’ester: da ${people(series.itEmi[lowEmiIdx])} tl ${sYears[lowEmiIdx]} a ${people(series.itEmi[peakEmiIdx])} tl ${sYears[peakEmiIdx]} (${lastYear} provisor: ${people(series.itEmi.at(-1)!)}). Cina al ${flipYear - 1} tornâl deplü co al jô demez; dal ${flipYear} incà é le saldo negatif vigni ann.`,
+    ),
+  },
+  {
+    id: 'mask', layer: 'mask', kicker: t(`Verdecktes Minus · ${recentYears[0]}–${lastYear}`, `Un rosso nascosto · ${recentYears[0]}–${lastYear}`, `N minus scunü · ${recentYears[0]}–${lastYear}`), big: signedInt(itNet7y), tone: 'warm',
+    text: t(
+      `So viele italienische Staatsbürger verlor Südtirol in sieben Jahren netto ans Ausland (${people(itEmi7y)} zogen weg, ${people(itImm7y)} kamen zurück). Im gesamten Wanderungssaldo bleibt das unsichtbar, weil im selben Zeitraum netto ${signedInt(forNet7y)} ausländische Staatsbürger zuzogen.`,
+      `Tanti cittadini italiani ha perso l’Alto Adige in sette anni al netto verso l’estero (${people(itEmi7y)} partenze contro ${people(itImm7y)} rientri). Nel saldo migratorio complessivo il calo sparisce, coperto da ${signedInt(forNet7y)} cittadini stranieri in più nello stesso periodo.`,
+      `Tan de zitadins talians à Südtirol pordü te set agn al net cuntra l’ester (${people(itEmi7y)} jüs demez, ${people(itImm7y)} torná). Tl saldo total ne se vëighel nia, ajache tl medem tëmp él gnü ${signedInt(forNet7y)} zitadins foresć al net.`,
+    ),
+  },
+  {
+    id: 'dach', layer: 'countries', kicker: t('Wohin sie gehen', 'Dove vanno', 'Olà che ai va'), big: `${oneDecimal.format(dachStockPct)} %`,
+    text: t(
+      `der im AIRE Gemeldeten leben im deutschsprachigen Raum: Deutschland (${oneDecimal.format(aire.destinations.germany)} %), Österreich (${oneDecimal.format(aire.destinations.austria)} %) und Schweiz (${oneDecimal.format(aire.destinations.switzerland)} %). Bei den ${people(aire.new2024.emigrationCount)} Neuauswanderern ${aire.year} liegt Österreich mit ${oneDecimal.format(aire.new2024.destinations.austria)} % klar vor Deutschland (${oneDecimal.format(aire.new2024.destinations.germany)} %) und der Schweiz (${oneDecimal.format(aire.new2024.destinations.switzerland)} %).`,
+      `degli iscritti AIRE vive nell’area tedesca: Germania (${oneDecimal.format(aire.destinations.germany)} %), Austria (${oneDecimal.format(aire.destinations.austria)} %) e Svizzera (${oneDecimal.format(aire.destinations.switzerland)} %). Tra i ${people(aire.new2024.emigrationCount)} nuovi espatriati del ${aire.year} l’Austria guida con il ${oneDecimal.format(aire.new2024.destinations.austria)} %, davanti a Germania (${oneDecimal.format(aire.new2024.destinations.germany)} %) e Svizzera (${oneDecimal.format(aire.new2024.destinations.switzerland)} %).`,
+      `di scric tl AIRE vir tl raion todësch: Germania (${oneDecimal.format(aire.destinations.germany)} %), Austria (${oneDecimal.format(aire.destinations.austria)} %) y Svizera (${oneDecimal.format(aire.destinations.switzerland)} %). Danter i ${people(aire.new2024.emigrationCount)} emigrá nüs dl ${aire.year} é l’Austria dant cun le ${oneDecimal.format(aire.new2024.destinations.austria)} %, dant da Germania (${oneDecimal.format(aire.new2024.destinations.germany)} %) y Svizera (${oneDecimal.format(aire.new2024.destinations.switzerland)} %).`,
+    ),
+  },
+  {
+    id: 'young', layer: 'age', kicker: t(`Altersgruppe 20–29 · ${flows2023.year}`, `Fascia 20–29 anni · ${flows2023.year}`, `Eté 20–29 agn · ${flows2023.year}`), big: `${whole.format(youngShareOfLoss)} %`, tone: 'warm',
+    text: t(
+      `des gesamten DACH-Wanderungsverlusts (${signedInt(dachTotalNet)}) entsteht in einer einzigen Altersgruppe: Bei den 20- bis 29-Jährigen zogen ${flows2023.year} ${people(age2029.out)} Menschen nach Österreich, Deutschland oder in die Schweiz – nur ${people(age2029.in)} kamen zurück. Nach Österreich gingen ${oneDecimal.format(atYoungRatio)}-mal so viele, wie von dort zuzogen.`,
+      `dell’intera perdita verso i paesi DACH (${signedInt(dachTotalNet)}) si concentra in una sola fascia d’età: tra i 20 e i 29 anni nel ${flows2023.year} sono partite ${people(age2029.out)} persone verso Austria, Germania o Svizzera, contro soli ${people(age2029.in)} arrivi. Verso l’Austria le partenze sono ${oneDecimal.format(atYoungRatio)} volte gli arrivi.`,
+      `de döta la pordüda cuntra i paisc DACH (${signedInt(dachTotalNet)}) vëgn da na sola grupa d’eté: danter 20 y 29 agn él tl ${flows2023.year} jü demez ${people(age2029.out)} porsones te Austria, Germania o Svizera – ma ${people(age2029.in)} é gnüdes. Te l’Austria él jü ${oneDecimal.format(atYoungRatio)} iades tan co al é gnü.`,
+    ),
+  },
+  {
+    id: 'education', layer: 'edu', kicker: t('Bildung', 'Istruzione', 'Formaziun'), big: `× ${oneDecimal.format(eduRatio)}`, tone: 'warm',
+    text: t(
+      `so häufig wandern 19- bis 34-Jährige mit Matura ab (${ams.educationEmigrationPct.matura} %) wie Gleichaltrige mit Lehre oder Fachschule (${ams.educationEmigrationPct.vocational} %). Laut Arbeitsmarktservice gehen überdurchschnittlich oft gerade Maturantinnen und Maturanten mit den besten Noten.`,
+      `più spesso emigrano i 19–34enni con maturità (${ams.educationEmigrationPct.matura} %) rispetto ai coetanei con apprendistato o scuola professionale (${ams.educationEmigrationPct.vocational} %). Secondo il Servizio mercato del lavoro partono più spesso proprio i diplomati con i voti migliori.`,
+      `plü gonot va demez i jogn de 19–34 agn cun matura (${ams.educationEmigrationPct.matura} %) co chi cun n mistier o scora profescionala (${ams.educationEmigrationPct.vocational} %). Aldò dl Sorvisc dl marcé dl laur va demez dantadöt chi cun les notes plü bunes.`,
+    ),
+  },
+  {
+    id: 'return', layer: 'return', kicker: t('Nach zehn Jahren', 'Dopo dieci anni', 'Do diesc agn'), big: t('1 von 4', '1 su 4', '1 sön 4'),
+    text: t(
+      `Von den in Südtirol geborenen Auswanderern der Jahre 2011 bis 2015 war zehn Jahre nach dem Wegzug nur ein Viertel (${ams.returnAfter10YearsPct} %) wieder im Land gemeldet. Drei von vier (${100 - ams.returnAfter10YearsPct} %) blieben im Ausland.`,
+      `Tra i nati in Alto Adige emigrati tra il 2011 e il 2015, dieci anni dopo la partenza solo un quarto (${ams.returnAfter10YearsPct} %) risultava di nuovo residente in provincia. Tre su quattro (${100 - ams.returnAfter10YearsPct} %) erano ancora all’estero.`,
+      `Di emigrá nasciüs te Südtirol danter le 2011 y le 2015 ê do diesc agn ma n cuart (${ams.returnAfter10YearsPct} %) indô scrit ite tl paîsc. Trëi sön cater (${100 - ams.returnAfter10YearsPct} %) é restá a l’ester.`,
+    ),
+  },
+  {
+    id: 'why', layer: 'reasons', kicker: t('Warum sie nicht zurückkommen', 'Perché non tornano', 'Ciuldí ch’ai ne torna nia'), big: `${suedstern.wagesCriticalPct} %`, tone: 'warm',
+    text: t(
+      `der ${suedstern.n} in der Südstern-Studie ${suedstern.year} (Uni Innsbruck) befragten Auslandssüdtiroler bewerten das Lohnniveau kritisch – obwohl ${suedstern.wantToEngagePct} % sich für Südtirol engagieren möchten und ${suedstern.considerReturnPct} % eine Rückkehr erwägen. Auch unter Jugendlichen im Land sorgen sich ${youth.worryCostOfLivingPct} % um die Lebenshaltungskosten und ${youth.worryHousingPct} % ums Wohnen (ASTAT ${youth.year}).`,
+      `dei ${suedstern.n} altoatesini all’estero intervistati dallo studio Südstern ${suedstern.year} (Univ. di Innsbruck) giudica critico il livello salariale, pur se l’${suedstern.wantToEngagePct} % vorrebbe impegnarsi per l’Alto Adige e il ${suedstern.considerReturnPct} % valuta il rientro. Anche tra i giovani in provincia il ${youth.worryCostOfLivingPct} % teme il costo della vita e il ${youth.worryHousingPct} % il problema casa (ASTAT ${youth.year}).`,
+      `di ${suedstern.n} Südtirolers a l’ester damaná tl stüde Südstern ${suedstern.year} (Univ. de Dispruch) valutëia i paiamënc en moda critica – inće sce l’${suedstern.wantToEngagePct} % orëss s’impëgné por Südtirol y le ${suedstern.considerReturnPct} % pënsa da torné. Inće danter i jogn tl paîsc à le ${youth.worryCostOfLivingPct} % pora dl cost dla vita y le ${youth.worryHousingPct} % dla ćiasa (ASTAT ${youth.year}).`,
+    ),
+  },
+  {
+    id: 'map', layer: 'map', kicker: t(`Alle ${ids.length} Gemeinden · ${recentYears[0]}–${lastYear}`, `Tutti i ${ids.length} comuni · ${recentYears[0]}–${lastYear}`, `Düć i ${ids.length} comuns · ${recentYears[0]}–${lastYear}`), big: perMille(emiPlaces[byRate[0]].itEmiRate),
+    text: t(
+      `italienische Staatsbürger pro 1.000 Einwohner zogen in ${name(byRate[0])} jedes Jahr ins Ausland – Spitzenwert vor ${name(byRate[1])}, ${name(byRate[2])} und ${name(byRate[3])}. Hohe Quoten treffen Grenzorte wie ${name('021103')} (im AIRE ${oneDecimal.format(taufers.aire)} ‰) ebenso wie Bezirkshauptorte (${name('021013')}, ${name('021011')}, ${name('021093')}).`,
+      `cittadini italiani ogni 1.000 residenti sono partiti ogni anno per l’estero da ${name(byRate[0])}, davanti a ${name(byRate[1])}, ${name(byRate[2])} e ${name(byRate[3])}. Valori alti accomunano comuni di confine come ${name('021103')} (AIRE ${oneDecimal.format(taufers.aire)} ‰) e capoluoghi di valle (${name('021013')}, ${name('021011')}, ${name('021093')}).`,
+      `zitadins talians vigni 1.000 abitanc é jüs vigni ann a l’ester da ${name(byRate[0])}, dant da ${name(byRate[1])}, ${name(byRate[2])} y ${name(byRate[3])}. Valurs alć toca comuns de confin sciöche ${name('021103')} (AIRE ${oneDecimal.format(taufers.aire)} ‰) y zëntri de val (${name('021013')}, ${name('021011')}, ${name('021093')}).`,
+    ),
+    attrs: { 'data-measure': 'rate', 'data-focus': topFocus.join(' ') },
+  },
+  {
+    id: 'prices', layer: 'prices', kicker: t('Abwanderung und Wohnpreise', 'Emigrazione e prezzi delle case', 'Emigraziun y pretsc dles ćiases'), big: `r = ${twoDecimal.format(pearsonR)}`,
+    text: t(
+      `Kein einfacher Zusammenhang auf Gemeindeebene: Wo Wohnungen am teuersten sind, wandern nicht die meisten Menschen ab. ${name('021026')} (${number.format(corvara.price)} €/m²) hat eine der tiefsten Quoten (${perMille(corvara.rate)}), das viel günstigere ${name('021103')} (${number.format(taufers.price)} €/m²) eine der höchsten (${perMille(taufers.rate)}). Grenzlage, Studienorte und das landesweite Lohngefälle zum DACH-Raum wiegen schwerer als der lokale Quadratmeterpreis.`,
+      `Nessun legame semplice a livello comunale: dove le case costano di più non si emigra di più. ${name('021026')} (${number.format(corvara.price)} €/m²) ha uno dei tassi più bassi (${perMille(corvara.rate)}), mentre ${name('021103')} (${number.format(taufers.price)} €/m²) uno dei più alti (${perMille(taufers.rate)}). Confine, poli scolastici e divario salariale provinciale verso l’area DACH pesano più del prezzo al metro quadro del singolo paese.`,
+      `Degügn lian sëimpl a livel comunal: olà che les ćiases é plü ciares ne vál nia demez le plü. ${name('021026')} (${number.format(corvara.price)} €/m²) à una dles cuotes plü basses (${perMille(corvara.rate)}), ${name('021103')} (${number.format(taufers.price)} €/m²) una dles plü altes (${perMille(taufers.rate)}). Confin, zëntri de scora y la diferënza de paiamënt cun i paisc DACH pëisa deplü co le priesc al meter cuadrat dl paîsc.`,
+    ),
+  },
+  {
+    id: 'end', layer: 'end', kicker: t('Jetzt du', 'Tocca a te', 'Sëgn tö'), big: t('Und deine Gemeinde?', 'E il tuo comune?', 'Y to comun?'),
+    text: t(
+      `Sieh nach, wie viele Menschen deine Gemeinde zwischen ${recentYears[0]} und ${lastYear} ins Ausland verlassen haben, wie der Saldo aussieht, was Wohnen und Löhne dort bedeuten – und lade alle ${ids.length} Gemeinden als CSV.`,
+      `Scopri quante persone hanno lasciato il tuo comune per l’estero tra il ${recentYears[0]} e il ${lastYear}, com’è il saldo, quanto costano case e stipendi – e scarica tutti i ${ids.length} comuni in CSV.`,
+      `Ciara cotantes porsones che à lascé to comun por l’ester danter le ${recentYears[0]} y le ${lastYear}, co ch’al é le saldo, cotan che costa ćiases y paiamënc – y tol jö düć i ${ids.length} comuns sciöche CSV.`,
+    ),
+  },
+];
+
+const list = ids.map((id) => [id, name(id)] as const).sort((a, b) => a[1].localeCompare(b[1], lang === 'lld' ? 'de' : lang));
+const emiWord = t('Ausgewandert', 'Emigrati', 'Emigrá');
+const immWord = t('Zurückgekehrt', 'Rimpatriati', 'Torná');
+---
+<StoryPage
+  lang={lang}
+  page="emigration"
+  title={t('Abwanderung', 'Emigrazione', 'Emigraziun')}
+  description={t('Eine Datengeschichte über Auswanderung, Rückkehr, Löhne und alle 116 Gemeinden Südtirols.', 'Una storia di dati su emigrazione, rientri, stipendi e tutti i 116 comuni dell’Alto Adige.', 'Na storia de dac sön l’emigraziun, chi che torna, i paiamënc y düć i 116 comuns de Südtirol.')}
+  steps={steps}
+>
+  <Fragment slot="stage">
+    <!-- 1 & 2: AIRE stock & born in/outside South Tyrol (100 silhouettes) -->
+    <div class="layer layer-aire" aria-hidden="true">
+      <div class="emi-crowd" data-readout="xy">
+        <div class="emi-grid">
+          {Array.from({ length: 100 }, (_, j) => {
+            const inSt = j < bornStIcons;
+            return (
+              <i
+                class={`person emi-p ${inSt ? 'st' : 'out'}`}
+                style={`--j:${j}`}
+                data-tip-label={inSt ? t('In Südtirol geboren', 'Nati in Alto Adige', 'Nasciüs te Südtirol') : t('Außerhalb Südtirols geboren', 'Nati fuori dall’Alto Adige', 'Nasciüs fora de Südtirol')}
+                data-tip={`${people(inSt ? aire.bornInSouthTyrol : aire.bornOutsideSouthTyrol)} (${oneDecimal.format(inSt ? bornStPct : bornOutPct)} %)`}
+                data-tip-sub={t(`von ${people(aire.total)} AIRE-Eintragungen Ende ${aire.year}`, `su ${people(aire.total)} iscritti AIRE a fine ${aire.year}`, `sön ${people(aire.total)} scric AIRE ala fin dl ${aire.year}`)}
+              ></i>
+            );
+          })}
+        </div>
+        <p class="crowd-legend emi-legend">
+          <span class="st"><i class="person emi-p st"></i><b>{people(aire.bornInSouthTyrol)}</b> {t(`in Südtirol geboren (${oneDecimal.format(bornStPct)} %)`, `nati in Alto Adige (${oneDecimal.format(bornStPct)} %)`, `nasciüs te Südtirol (${oneDecimal.format(bornStPct)} %)`)}</span>
+          <span class="out"><i class="person emi-p out"></i><b>{people(aire.bornOutsideSouthTyrol)}</b> {t(`außerhalb geboren (${oneDecimal.format(bornOutPct)} %)`, `nati fuori (${oneDecimal.format(bornOutPct)} %)`, `nasciüs dedora (${oneDecimal.format(bornOutPct)} %)`)}</span>
+        </p>
+      </div>
+      <p class="land-key">{t(`1 Figur = 1 % der ${people(aire.total)} AIRE-Eintragungen (≈ 571 Personen)`, `1 figura = 1 % dei ${people(aire.total)} iscritti AIRE (≈ 571 persone)`, `1 figura = 1 % di ${people(aire.total)} scric AIRE (≈ 571 porsones)`)}</p>
+    </div>
+
+    <!-- 3: 24-year ISTAT trend (2002–2025) -->
+    <div class="layer layer-trend" aria-hidden="true">
+      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg emi-trend" data-readout="x">
+        {[500, 1000, 1500, 2000, 2500].map((v) => (
+          <g class="grid">
+            <line x1={L} x2={R} y1={ty(v)} y2={ty(v)} />
+            <text class="ylabel" x={L - 8} y={ty(v) + 5}>{number.format(v)}</text>
+          </g>
+        ))}
+        <line class="baseline" x1={L} x2={R} y1={B} y2={B} />
+        <text class="yunit" x={L - 8} y={T - 16}>{t('Personen/Jahr', 'Persone/anno', 'Porsones/ann')}</text>
+        {[2002, 2008, 2014, 2019, 2025].map((year) => (
+          <text class="xlabel" x={tx(year)} y={B + 22} text-anchor={year === firstYear ? 'start' : year === lastYear ? 'end' : 'middle'}>
+            {year === series.provisionalYear ? `${year}*` : year}
+          </text>
+        ))}
+        <path class="emi-deficit" d={deficitArea} />
+        <line class="emi-flip" x1={tx(flipYear)} x2={tx(flipYear)} y1={T + 14} y2={B} />
+        {sYears.map((year, i) => (
+          <g class="hit-col" data-tip-label={year === series.provisionalYear ? `${year}* (${t('vorläufig', 'provvisorio', 'provisor')})` : String(year)} data-tip-rows={trendRows(i)} data-tip-sub={t('Ital. Staatsbürger, Südtirol (ISTAT)', 'Cittadini italiani, Alto Adige (ISTAT)', 'Zitadins talians, Südtirol (ISTAT)')}>
+            <rect x={tx(year) - trStep / 2} y={T} width={trStep} height={B - T} />
+          </g>
+        ))}
+        <g class="tline emi">
+          <path d={emiPath} pathLength="1" />
+          {sYears.map((y, i) => <circle cx={tx(y)} cy={ty(series.itEmi[i])} r="2.6" />)}
+          <text class="tline-label" x={tx(2024) - 6} y={ty(series.itEmi[peakEmiIdx]) - 12} text-anchor="end">{emiWord} · {people(series.itEmi[peakEmiIdx])}</text>
+        </g>
+        <g class="tline imm">
+          <path d={immPath} pathLength="1" />
+          {sYears.map((y, i) => <circle cx={tx(y)} cy={ty(series.itImm[i])} r="2.6" />)}
+          <text class="tline-label" x={R} y={ty(series.itImm.at(-1)!) - 12} text-anchor="end">{immWord}</text>
+        </g>
+        <g class="anno" data-on="trend">
+          <text x={tx(flipYear) + 6} y={T + 26}>{t(`ab ${flipYear}: Minus`, `dal ${flipYear}: saldo negativo`, `dal ${flipYear}: minus`)}</text>
+          <text x={tx(sYears[lowEmiIdx])} y={ty(series.itEmi[lowEmiIdx]) + 22} text-anchor="middle">{people(series.itEmi[lowEmiIdx])}</text>
+        </g>
+      </svg>
+    </div>
+
+    <!-- 4: Masked migration balance (2019–2025) -->
+    <div class="layer layer-mask" aria-hidden="true">
+      <p class="layer-title">{t(`Auslandswanderungssaldo ${recentYears[0]}–${lastYear}: ausländische vs. italienische Staatsbürger`, `Saldo migratorio estero ${recentYears[0]}–${lastYear}: stranieri vs. italiani`, `Saldo da y por l’ester ${recentYears[0]}–${lastYear}: foresć vs. talians`)}</p>
+      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg emi-mask" data-readout="x">
+        {[-2000, -1000, 1000, 2000, 3000].map((v) => (
+          <g class="grid">
+            <line x1={L} x2={R} y1={my(v)} y2={my(v)} />
+            <text class="ylabel" x={L - 8} y={my(v) + 5}>{signedInt(v)}</text>
+          </g>
+        ))}
+        <line class="baseline zero-line" x1={L} x2={R} y1={mZero} y2={mZero} />
+        <text class="yunit" x={L - 8} y={T - 16}>{t('Netto/Jahr', 'Netto/anno', 'Net/ann')}</text>
+        {maskData.map((d, i) => (
+          <g class="hit-col" data-tip-label={d.year === series.provisionalYear ? `${d.year}*` : String(d.year)} data-tip-rows={maskRows(d)} data-tip-sub={t('ISTAT P2/P3 · Südtirol', 'ISTAT P2/P3 · Alto Adige', 'ISTAT P2/P3 · Südtirol')}>
+            <rect x={L + i * mBand} y={T} width={mBand} height={B - T} />
+            <rect class="vbar mask-for" style={`--i:${i}`} x={mx(i)} width={mBarW} y={my(d.forNet)} height={mZero - my(d.forNet)} rx="3" />
+            <rect class="vbar mask-it" style={`--i:${i}`} x={mx(i)} width={mBarW} y={mZero} height={my(d.itNet) - mZero} rx="3" />
+            <circle class="mask-total-dot" cx={mx(i) + mBarW / 2} cy={my(d.allNet)} r="4" />
+            <text class="xlabel" x={mx(i) + mBarW / 2} y={B + 22}>{d.year === series.provisionalYear ? `${d.year}*` : d.year}</text>
+          </g>
+        ))}
+        <text class="mask-cat pos" x={R} y={my(3250)} text-anchor="end">{t(`Ausl. Staatsbürger: ${signedInt(forNet7y)}`, `Stranieri: ${signedInt(forNet7y)}`, `Foresć: ${signedInt(forNet7y)}`)}</text>
+        <text class="mask-cat neg" x={R} y={my(-1950)} text-anchor="end">{t(`Ital. Staatsbürger: ${signedInt(itNet7y)}`, `Italiani: ${signedInt(itNet7y)}`, `Talians: ${signedInt(itNet7y)}`)}</text>
+      </svg>
+      <p class="land-key"><i class="mask-dot-key"></i> {t('Punkt = Gesamtsaldo mit dem Ausland (positiv in 6 von 7 Jahren)', 'Punto = saldo estero totale (positivo in 6 anni su 7)', 'Punt = saldo total cun l’ester (positif te 6 agn sön 7)')}</p>
+    </div>
+
+    <!-- 5: Destination countries (2024 new emigrants vs AIRE stock) -->
+    <div class="layer layer-countries" aria-hidden="true">
+      <p class="layer-title">{t(`Zielländer: Neuauswanderer ${aire.year} vs. gesamter AIRE-Bestand`, `Paesi di destinazione: nuovi espatri ${aire.year} vs. totale AIRE`, `Paisc de destinaziun: emigrá nüs ${aire.year} vs. total AIRE`)}</p>
+      <div class="emi-dests" data-readout="xy">
+        {destRows.map((d, i) => (
+          <div class="dest-row" style={`--i:${i}`}
+            data-tip-label={d.label}
+            data-tip={`${oneDecimal.format(d.newPct)} % (${aire.year})`}
+            data-tip-sub={t(`AIRE-Bestand gesamt: ${oneDecimal.format(d.stockPct)} %`, `Totale iscritti AIRE: ${oneDecimal.format(d.stockPct)} %`, `Total AIRE: ${oneDecimal.format(d.stockPct)} %`)}>
+            <span class="dest-name">{d.label}</span>
+            <div class="dest-bars">
+              <div class="dest-track new"><i style={`--w:${d.newPct / destMax}`}></i><span>{oneDecimal.format(d.newPct)} %</span></div>
+              <div class="dest-track stock"><i style={`--w:${d.stockPct / destMax}`}></i><span>{oneDecimal.format(d.stockPct)} %</span></div>
+            </div>
+          </div>
+        ))}
+      </div>
+      <p class="land-key">
+        <i class="dest-key new"></i>{t(`Neuauswanderer ${aire.year} (${people(aire.new2024.emigrationCount)})`, `Nuovi espatri ${aire.year} (${people(aire.new2024.emigrationCount)})`, `Emigrá nüs ${aire.year} (${people(aire.new2024.emigrationCount)})`)}
+        <i class="dest-key stock"></i>{t(`AIRE-Bestand ${aire.year} (${people(aire.total)})`, `Totale AIRE ${aire.year} (${people(aire.total)})`, `Total AIRE ${aire.year} (${people(aire.total)})`)}
+      </p>
+    </div>
+
+    <!-- 6: Age groups in DACH flows (ASTAT Tab. 5.2, 2023) -->
+    <div class="layer layer-age" aria-hidden="true">
+      <p class="layer-title">{t(`Wanderungen mit Österreich, Deutschland und der Schweiz nach Alter (${flows2023.year})`, `Migrazioni con Austria, Germania e Svizzera per età (${flows2023.year})`, `Migraziuns cun Austria, Germania y Svizera por eté (${flows2023.year})`)}</p>
+      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg emi-age" data-readout="x">
+        {[250, 500, 750, 1000, 1250].map((v) => (
+          <g class="grid">
+            <line x1={L} x2={R} y1={ay(v)} y2={ay(v)} />
+            <text class="ylabel" x={L - 8} y={ay(v) + 5}>{number.format(v)}</text>
+          </g>
+        ))}
+        <line class="baseline" x1={L} x2={R} y1={B} y2={B} />
+        <text class="yunit" x={L - 8} y={T - 16}>{t('Personen', 'Persone', 'Porsones')}</text>
+        {ageRows.map((a, i) => (
+          <g class={`hit-col ${i === 1 ? 'peak-age' : ''}`}
+            data-tip-label={`${a.label} ${t('Jahre', 'anni', 'agn')}`}
+            data-tip-rows={ageTipRows(a)}
+            data-tip-sub={`AT ${a.outAt} · DE ${a.outDe} · CH ${a.outCh} (${t('Wegzug', 'espatri', 'demez')})`}>
+            <rect x={L + i * aBand} y={T} width={aBand} height={B - T} />
+            <rect class={`vbar age-out ${i === 1 ? 'max' : ''}`} style={`--i:${i}`} x={ax(i) - aBarW - 2} width={aBarW} y={ay(a.out)} height={B - ay(a.out)} rx="3" />
+            <rect class="vbar age-in" style={`--i:${i}`} x={ax(i) + 2} width={aBarW} y={ay(a.in)} height={B - ay(a.in)} rx="3" />
+            <text class="xlabel" x={ax(i)} y={B + 22}>{a.label}</text>
+          </g>
+        ))}
+        <g class="anno" data-on="young">
+          <text class="warm-text" x={ax(1) - aBarW / 2 - 2} y={ay(age2029.out) - 10} text-anchor="middle">{people(age2029.out)}</text>
+          <text x={ax(1) + aBarW / 2 + 2} y={ay(age2029.in) - 10} text-anchor="middle">{people(age2029.in)}</text>
+        </g>
+      </svg>
+      <p class="land-key">
+        <i class="dest-key new"></i>{t('Wegzug in DACH-Länder', 'Espatri nei paesi DACH', 'Demez ti paisc DACH')}
+        <i class="dest-key in"></i>{t('Zuzug aus DACH-Ländern', 'Arrivi dai paesi DACH', 'Gnüs dai paisc DACH')}
+      </p>
+    </div>
+
+    <!-- 7: Education gap (9% vs 24% pictogram) -->
+    <div class="layer layer-edu" aria-hidden="true">
+      <p class="layer-title">{t('Abwanderungsanteil bei 19- bis 34-Jährigen nach Abschluss', 'Quota di emigrazione tra i 19–34enni per titolo di studio', 'Cuota d’emigraziun danter 19–34 agn por formaziun')}</p>
+      <div class="edu-shares" data-readout="xy">
+        {eduCards.map((c, i) => (
+          <figure class={`edu-card ${c.key}`} style={`--i:${i}`}
+            data-tip-label={c.label}
+            data-tip={`${c.pct} %`}
+            data-tip-sub={t('der 19- bis 34-Jährigen wandern ab (AMS 10/2025)', 'dei 19–34enni emigra (Servizio mercato del lavoro 10/2025)', 'di 19–34 agn va demez (Sorvisc dl marcé dl laur 10/2025)')}>
+            <figcaption>{c.label}</figcaption>
+            <div class="edu-grid">
+              {Array.from({ length: 100 }, (_, j) => <i class:list={['person edu-p', { gone: j < c.pct }]} style={`--j:${j}`}></i>)}
+            </div>
+            <p class="edu-val"><b>{c.pct} %</b> {t('wandern ab', 'emigrano', 'va demez')}</p>
+          </figure>
+        ))}
+      </div>
+      <p class="land-key">{t('1 Figur = 1 % der Altersgruppe 19–34 · Quelle: Arbeitsmarkt-News 10/2025', '1 figura = 1 % della fascia 19–34 · Fonte: Mercato del lavoro news 10/2025', '1 figura = 1 % dl’eté 19–34 · Fontana: Sorvisc dl marcé dl laur 10/2025')}</p>
+    </div>
+
+    <!-- 8: 10-year return rate (25% back vs 75% still abroad) -->
+    <div class="layer layer-return" aria-hidden="true">
+      <p class="layer-title">{t('Zehn Jahre nach dem Wegzug (in Südtirol Geborene, 2011–2015)', 'Dieci anni dopo la partenza (nati in Alto Adige, 2011–2015)', 'Diesc agn do che ai é jüs demez (nasciüs te Südtirol, 2011–2015)')}</p>
+      <div class="return-box" data-readout="xy">
+        <div class="return-grid" style={`--cols:${returnCols}`}>
+          {Array.from({ length: 20 }, (_, j) => {
+            const back = j < returnBackCount;
+            return (
+              <i
+                class={`person ret-p ${back ? 'back' : 'away'}`}
+                style={`--j:${j}`}
+                data-tip-label={back ? t('Wieder in Südtirol gemeldet', 'Di nuovo residenti in Alto Adige', 'Indô scric ite te Südtirol') : t('Nicht in Südtirol gemeldet', 'Non residenti in Alto Adige', 'Nia scric ite te Südtirol')}
+                data-tip={`${back ? ams.returnAfter10YearsPct : 100 - ams.returnAfter10YearsPct} %`}
+                data-tip-sub={t('10 Jahre nach Wegzug (Arbeitsmarkt-News 10/2025)', '10 anni dopo la partenza (Mercato del lavoro news 10/2025)', '10 agn do la partënza (Sorvisc dl marcé dl laur 10/2025)')}
+              ></i>
+            );
+          })}
+        </div>
+        <p class="crowd-legend return-legend">
+          <span class="back"><i class="person ret-p back"></i><b>{ams.returnAfter10YearsPct} %</b> {t('zurück', 'tornati', 'torná')}</span>
+          <span class="away"><i class="person ret-p away"></i><b>{100 - ams.returnAfter10YearsPct} %</b> {t('weiter im Ausland', 'ancora all’estero', 'ćiamó a l’ester')}</span>
+        </p>
+      </div>
+      <p class="land-key">{t('1 Figur = 5 % der untersuchten Abgewanderten · Quelle: Arbeitsmarktservice', '1 figura = 5 % degli emigrati analizzati · Fonte: Servizio mercato del lavoro', '1 figura = 5 % di emigrá analizá · Fontana: Sorvisc dl marcé dl laur')}</p>
+    </div>
+
+    <!-- 9: Reasons / Surveys (Südstern 2026 & ASTAT Jugendstudie 2026) -->
+    <div class="layer layer-reasons" aria-hidden="true">
+      <p class="layer-title">{t('Befragungen 2026: Auslandssüdtiroler (Südstern) und Jugend im Land (ASTAT)', 'Indagini 2026: altoatesini all’estero (Südstern) e giovani in provincia (ASTAT)', 'Inchiestes 2026: Südtirolers a l’ester (Südstern) y jogn tl paîsc (ASTAT)')}</p>
+      <div class="hbars emi-reasons" data-readout="xy">
+        {reasonRows.map((r, i) => (
+          <div class={`hbar-row tone-${r.tone} grp-${r.group}`} style={`--w:${r.pct / 100};--i:${i}`}
+            data-tip-label={r.label}
+            data-tip={`${r.pct} %`}
+            data-tip-sub={r.group === 'suedstern'
+              ? t(`Südstern / Uni Innsbruck ${suedstern.year} (n = ${suedstern.n}, nicht repräsentativ)`, `Südstern / Univ. Innsbruck ${suedstern.year} (n = ${suedstern.n}, non rappresentativa)`, `Südstern / Univ. Dispruch ${suedstern.year} (n = ${suedstern.n}, nia rapresentativa)`)
+              : t(`ASTAT Jugendstudie ${youth.year} (Jugendliche in Südtirol)`, `Studio giovani ASTAT ${youth.year} (giovani in Alto Adige)`, `Stüde sön i jogn ASTAT ${youth.year} (jogn te Südtirol)`)}>
+            <span class="hbar-name">{r.label}</span>
+            <span class="hbar-track"><i></i></span>
+            <span class="hbar-value">{r.pct} %</span>
+          </div>
+        ))}
+      </div>
+      <p class="land-key">{t(`Hinweis: Südstern-Befragung (n = ${suedstern.n}) bildet das Netzwerk Hochqualifizierter ab, nicht alle AIRE-Gemeldeten.`, `Nota: l’indagine Südstern (n = ${suedstern.n}) fotografa la rete di qualificati, non tutti gli iscritti AIRE.`, `Nota: l’inchiesta Südstern (n = ${suedstern.n}) mostra la rëi de cualificá, nia düć i scric AIRE.`)}</p>
+    </div>
+
+    <!-- 10: Municipal map (shared with Explore) -->
+    <div class="layer layer-map" id="story-map-slot">
+      <MunicipalMap label={t('Karte der Südtiroler Gemeinden', 'Mappa dei comuni dell’Alto Adige', 'Chêrta di comuns de Südtirol')} />
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <!-- 11: Scatter plot — apartment price vs emigration rate -->
+    <div class="layer layer-prices" aria-hidden="true">
+      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg scatter emi-scatter" data-readout="xy">
+        {[2, 4, 6, 8, 10].map((v) => (
+          <g class="grid">
+            <line x1={L} x2={R} y1={sy(v)} y2={sy(v)} />
+            <text class="ylabel" x={L - 8} y={sy(v) + 5}>{v} ‰</text>
+          </g>
+        ))}
+        {[3000, 6000, 9000, 12000].map((p) => (
+          <g class="grid">
+            <line x1={sx(p)} x2={sx(p)} y1={T} y2={B} />
+            <text class="xlabel" x={sx(p)} y={B + 22} text-anchor="middle">{number.format(p)} €</text>
+          </g>
+        ))}
+        <line class="baseline" x1={L} x2={R} y1={B} y2={B} />
+        <text class="yunit" x={L - 8} y={T - 16}>{t('Ausw. ‰/Jahr', 'Emigr. ‰/anno', 'Emigr. ‰/ann')}</text>
+        <text class="xlabel" x={R} y={B + 42} text-anchor="end">{t(`Wohnung Ortskern €/m² (${land.prices.year})`, `Casa in centro €/m² (${land.prices.year})`, `Ćiasa tl zënter €/m² (${land.prices.year})`)}</text>
+        <line class="reg-line" x1={sx(2200)} y1={sy(regIntercept + regSlope * 2200)} x2={sx(12500)} y2={sy(regIntercept + regSlope * 12500)} />
+        {ids.map((id, i) => (
+          <circle
+            class:list={['dot', { top: topFocus.includes(id), low: rateOf(id) < 2.6 }]}
+            style={`--i:${i}`}
+            cx={sx(priceOf(id))}
+            cy={sy(rateOf(id))}
+            r="5"
+            data-tip-label={name(id)}
+            data-tip={`${perMille(rateOf(id))} · ${number.format(priceOf(id))} €/m²`}
+            data-tip-sub={t(`${people(emiPlaces[id].itEmiSum)} ausgewandert (${recentYears[0]}–${lastYear}), Saldo ${signedInt(emiPlaces[id].itNetSum)}`, `${people(emiPlaces[id].itEmiSum)} emigrati (${recentYears[0]}–${lastYear}), saldo ${signedInt(emiPlaces[id].itNetSum)}`, `${people(emiPlaces[id].itEmiSum)} emigrá (${recentYears[0]}–${lastYear}), saldo ${signedInt(emiPlaces[id].itNetSum)}`)}
+          />
+        ))}
+        {scatterLabelled.map((m) => (
+          <text class="dot-label" x={sx(priceOf(m.id)) + m.dx} y={sy(rateOf(m.id)) + m.dy} text-anchor={m.anchor}>{name(m.id)}</text>
+        ))}
+      </svg>
+      <p class="land-key"><i class="dot-key top"></i>{t('höchste Abwanderungsquoten', 'tassi più alti', 'cuotes plü altes')} <i class="dot-key low"></i>{t('tiefste Quoten (< 2,6 ‰)', 'tassi più bassi (< 2,6 ‰)', 'cuotes plü basses (< 2,6 ‰)')}</p>
+    </div>
+
+    <!-- 12: Closing art (mountain pass & compass arrow) -->
+    <div class="layer layer-end" aria-hidden="true">
+      <svg viewBox="0 0 200 200" class="pass-art">
+        <path class="pass-peaks" d="M16 156 64 78l34 48 34-62 52 92" pathLength="1" />
+        <path class="pass-road" d="M98 176c0-26-4-42 6-58 10-16 26-26 42-68" pathLength="1" />
+        <path class="pass-arrow" d="M132 58l14-8 6 15" pathLength="1" />
+      </svg>
+    </div>
+  </Fragment>
+
+  <Fragment slot="explore">
+    <div class="explore-grid">
+      <div class="explore-main">
+        <div class="explore-controls">
+          <div class="select-row">
+            <label class="sr-only" for="municipality">{t('Gemeinde', 'Comune', 'Comun')}</label>
+            <select id="municipality">
+              <option value="">{t('Südtirol insgesamt', 'Totale Alto Adige', 'Döt Südtirol')}</option>
+              {list.map(([id, label]) => <option value={id}>{label}</option>)}
+            </select>
+            <button id="reset" class="ghost" type="button" hidden aria-label={t('Auswahl zurücksetzen', 'Annulla selezione', 'Anulé la scelta')}>×</button>
+          </div>
+          <div class="segmented three" role="radiogroup" aria-label={t('Darstellung', 'Visualizzazione', 'Rapresentaziun')}>
+            <label><input type="radio" name="measure" value="rate" checked /><span>{t('Quote ‰', 'Tasso ‰', 'Cuota ‰')}</span></label>
+            <label><input type="radio" name="measure" value="net" /><span>{t('Saldo ‰', 'Saldo ‰', 'Saldo ‰')}</span></label>
+            <label><input type="radio" name="measure" value="count" /><span>{t('Personen', 'Persone', 'Porsones')}</span></label>
+          </div>
+        </div>
+        <div class="explore-map" id="explore-map-slot"></div>
+      </div>
+      <div class="detail">
+        <div class="detail-summary" aria-live="polite">
+          <p id="detail-name" class="muted">{t('Südtirol insgesamt', 'Totale Alto Adige', 'Döt Südtirol')}</p>
+          <strong id="detail-rate">{perMille(provinceItEmiRate)}</strong>
+          <p class="muted small-label">{t(`Auswanderungen ital. Staatsbürger je 1.000/Jahr (${recentYears[0]}–${lastYear})`, `emigrazioni di cittadini italiani ogni 1.000/anno (${recentYears[0]}–${lastYear})`, `emigraziuns de zitadins talians vigni 1.000/ann (${recentYears[0]}–${lastYear})`)}</p>
+          <div class="chips"><span id="detail-net" class="chip"></span><span id="detail-rank" class="chip neutral"></span></div>
+        </div>
+        <div class="detail-spark" id="detail-spark" aria-hidden="true"></div>
+        <dl class="facts-list">
+          <div><dt>{t(`Ausgewandert ${recentYears[0]}–${lastYear}`, `Emigrati ${recentYears[0]}–${lastYear}`, `Emigrá ${recentYears[0]}–${lastYear}`)}</dt><dd id="detail-emi"></dd></div>
+          <div><dt>{t(`Zurückgekehrt ${recentYears[0]}–${lastYear}`, `Rimpatriati ${recentYears[0]}–${lastYear}`, `Torná ${recentYears[0]}–${lastYear}`)}</dt><dd id="detail-imm"></dd></div>
+          <div><dt>{t(`Netto-Saldo ${recentYears[0]}–${lastYear}`, `Saldo netto ${recentYears[0]}–${lastYear}`, `Saldo net ${recentYears[0]}–${lastYear}`)}</dt><dd id="detail-netsum"></dd></div>
+          <div><dt>{t(`Wohnung Ortskern ${land.prices.year}`, `Casa in centro ${land.prices.year}`, `Ćiasa tl zënter ${land.prices.year}`)}</dt><dd id="detail-price"></dd></div>
+          <div><dt>{t(`Medianlohn Arbeitsort ${land.wages.years.at(-1)}`, `Retribuzione mediana lavoro ${land.wages.years.at(-1)}`, `Paiamënt mediann laur ${land.wages.years.at(-1)}`)}</dt><dd id="detail-wage"></dd></div>
+          <div><dt>{t(`Einwohner ${lastYear}`, `Abitanti ${lastYear}`, `Abitanc ${lastYear}`)}</dt><dd id="detail-pop"></dd></div>
+        </dl>
+        <a id="download" class="link-button" download="abwanderung-gemeinden.csv">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16" /></svg>
+          {t('Gemeindedaten als CSV', 'Dati comunali in CSV', 'Dac di comuns sciöche CSV')}
+        </a>
+        <details class="sources">
+          <summary>{t('Quellen und Methode', 'Fonti e metodo', 'Fontanes y metoda')}</summary>
+          <p>{t(
+            `Abwanderung und Rückkehr (${firstYear}–${lastYear}): ISTAT, Ricostruzione del bilancio demografico comunale (RBD, 2002–2018) sowie Bilancio demografico comunale P2 (Gesamtbevölkerung) und P3 (ausländische Staatsbürger), 2019–2025 (2025 vorläufig). Die Werte für italienische Staatsbürger ab 2019 ergeben sich exakt als P2 minus P3. Gemeinde-Quoten sind Jahresdurchschnitte ${recentYears[0]}–${lastYear} je 1.000 italienische Einwohner, um Zufallsschwankungen kleiner Orte zu glätten. Wanderungen nach Zielland und Alter (${flows2023.year}): ASTAT, Demografische Daten 2024 (astat data 02/2026), Tab. 5.2 (alle Staatsbürgerschaften). AIRE-Bestand ${aire.year}: ASTAT, astat info 18/2026 sowie Antwort der Landesregierung auf Landtagsanfrage Nr. 1633/26 vom 5.6.2026 (Aufschlüsselung nach Geburtsort). Bildungsabschlüsse und 10-Jahres-Rückkehrquote: Arbeitsmarktservice Südtirol, Arbeitsmarkt-News 10/2025. Rückkehrmotive: Südstern / Universität Innsbruck ${suedstern.year} (n = ${suedstern.n}; Netzwerkbefragung hochqualifizierter Auslandssüdtiroler, nicht repräsentativ für alle AIRE-Eingetragenen) sowie ASTAT Jugendstudie ${youth.year} (astat info presse 11/2026). Immobilienpreise und Löhne: wie in der Geschichte „Boden & Wohnen“ (ASTAT 01/2026 und 10/2026).`,
+            `Emigrazioni e rientri (${firstYear}–${lastYear}): ISTAT, Ricostruzione del bilancio demografico comunale (RBD, 2002–2018) e Bilancio demografico comunale P2 (totale) e P3 (stranieri), 2019–2025 (2025 provvisorio). I valori per i cittadini italiani dal 2019 derivano esattamente da P2 meno P3. I tassi comunali sono medie annue ${recentYears[0]}–${lastYear} per 1.000 residenti italiani, per ridurre le oscillazioni nei piccoli comuni. Flussi per Stato ed età (${flows2023.year}): ASTAT, Dati demografici 2024 (astat data 02/2026), Tav. 5.2 (tutte le cittadinanze). Stock AIRE ${aire.year}: ASTAT, astat info 18/2026 e risposta della Giunta all’interrogazione consiliare n. 1633/26 del 5.6.2026 (ripartizione per luogo di nascita). Titoli di studio e rientro dopo 10 anni: Servizio mercato del lavoro, Mercato del lavoro news 10/2025. Motivi del mancato rientro: Südstern / Università di Innsbruck ${suedstern.year} (n = ${suedstern.n}; indagine sulla rete di qualificati all’estero, non rappresentativa di tutti gli iscritti AIRE) e Studio giovani ASTAT ${youth.year} (astat info stampa 11/2026). Prezzi delle case e retribuzioni: come nella storia «Suolo e casa» (ASTAT 01/2026 e 10/2026).`,
+            `Emigraziuns y rientri (${firstYear}–${lastYear}): ISTAT, Ricostruzione del bilancio demografico comunale (RBD, 2002–2018) y Bilancio demografico comunale P2 (total) y P3 (foresć), 2019–2025 (2025 provisor). I valurs por zitadins talians dal 2019 vëgn da P2 manco P3. Les cuotes comunales é medies anuales ${recentYears[0]}–${lastYear} por 1.000 abitanc talians. Flusc por Stat y eté (${flows2023.year}): ASTAT, Dac demografics 2024 (astat data 02/2026), Tab. 5.2. AIRE ${aire.year}: ASTAT, astat info 18/2026 y resposta dla Junta ala domanda dl Consëi n. 1633/26 di 5.6.2026. Formaziun y rientro do 10 agn: Sorvisc dl marcé dl laur 10/2025. Motifs: Südstern / Univ. Dispruch ${suedstern.year} (n = ${suedstern.n}, nia rapresentatif por düć i scric AIRE) y Stüde sön i jogn ASTAT ${youth.year} (astat info stampa 11/2026). Pretsc dles ćiases y paiamënc: sciöche tla storia «Tera y ćiasa» (ASTAT 01/2026 y 10/2026).`,
+          )}</p>
+          <ul>
+            <li><a href="https://demo.istat.it/">ISTAT · Demo (RBD, P2, P3)</a></li>
+            <li><a href="https://astat.provinz.bz.it/">ASTAT · {t('AIRE 18/2026, Demografie 02/2026, Jugendstudie 2026', 'AIRE 18/2026, Demografia 02/2026, Studio giovani 2026', 'AIRE 18/2026, Demografia 02/2026, Stüde sön i jogn 2026')}</a></li>
+            <li><a href="https://www.provinz.bz.it/de/arbeitsmarkt-news">{t('Arbeitsmarktservice · Arbeitsmarkt-News 10/2025', 'Servizio mercato del lavoro · News 10/2025', 'Sorvisc dl marcé dl laur · News 10/2025')}</a></li>
+            <li><a href="https://www.suedstern.org/">Südstern · {t('Studie Universität Innsbruck 2026', 'Studio Università di Innsbruck 2026', 'Stüde Università de Dispruch 2026')}</a></li>
+          </ul>
+        </details>
+      </div>
+    </div>
+  </Fragment>
+</StoryPage>
+
+<script>
+  import '../emigration';
+</script>
