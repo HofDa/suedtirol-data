@@ -133,7 +133,7 @@ for (const path of mapPaths) {
     value.className = 'tip-value';
     value.textContent = scales[state.measure].text(p);
     const lines = [
-      `${format.format(p.itEmiSum)} ${t('weg', 'partiti', 'demez')} · ${format.format(p.itImmSum)} ${t('zurück', 'rientrati', 'torná')} (${firstYear}–${lastYear})`,
+      `${format.format(p.itEmiSum)} ${t('weg', 'partiti', 'demez')} · ${format.format(p.itImmSum)} ${t('zugezogen', 'arrivati', 'gnüs')} (${firstYear}–${lastYear})`,
       `${t('Wohnung', 'Casa', 'Ćiasa')}: ${perM2(lp.value.central[1])}`,
     ];
     tooltip.replaceChildren(strong, value, ...lines.flatMap((line) => [document.createElement('br'), line]));
@@ -216,7 +216,7 @@ function renderSpark(emiArr: number[], immArr: number[]) {
       + `<text x="${cx.toFixed(1)}" y="${H - 4}" text-anchor="middle" font-size="9" fill="var(--ink-2)">${String(yr).slice(2)}${yr === emigration.series.provisionalYear ? '*' : ''}</text>`;
   }).join('');
   sparkEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="emi-spark-svg"><line x1="${L}" x2="${R}" y1="${B}" y2="${B}" stroke="var(--line)" />${bars}</svg>`
-    + `<p class="emi-spark-legend"><span><i style="background:var(--warm)"></i>${t('Ausgewandert', 'Emigrati', 'Emigrá')}</span><span><i style="background:var(--accent)"></i>${t('Zurückgekehrt', 'Rimpatriati', 'Torná')}</span></p>`;
+    + `<p class="emi-spark-legend"><span><i style="background:var(--warm)"></i>${t('Ausgewandert', 'Emigrati', 'Emigrá')}</span><span><i style="background:var(--accent)"></i>${t('Zugezogen', 'Arrivati', 'Gnüs')}</span></p>`;
 }
 
 function renderDetail() {
@@ -236,6 +236,8 @@ function renderDetail() {
   const central = lp ? lp.value.central : land.prices.province.central;
   $('#detail-price').textContent = `${format.format(central[0])}–${perM2(central[1])}`;
   $('#detail-wage').textContent = lp ? (lp.jobs ? `${format.format(lp.jobs.median)} €` : '–') : `${format.format(land.wages.median.at(-1)!)} €`;
+  const employees = lp ? lp.jobs?.employees : land.wages.employees.at(-1);
+  $('#detail-jobs').textContent = employees == null ? '–' : format.format(employees);
   $('#detail-pop').textContent = format.format(cur.popLast);
   renderSpark(cur.itEmi, cur.itImm);
   reset.hidden = !id;
@@ -264,7 +266,7 @@ const header = [
   t('Gemeinde', 'Comune', 'Comun'), 'ISTAT',
   t(`Einwohner ${lastYear}`, `Abitanti ${lastYear}`, `Abitanc ${lastYear}`),
   t(`Ital. Auswanderer ${firstYear}-${lastYear}`, `Emigrati italiani ${firstYear}-${lastYear}`, `Emigrá talians ${firstYear}-${lastYear}`),
-  t(`Ital. Rückkehrer ${firstYear}-${lastYear}`, `Rimpatriati italiani ${firstYear}-${lastYear}`, `Torná talians ${firstYear}-${lastYear}`),
+  t(`Zuzüge ital. Staatsbürger aus dem Ausland ${firstYear}-${lastYear}`, `Arrivi di italiani dall’estero ${firstYear}-${lastYear}`, `Zitadins talians gnüs dal ester ${firstYear}-${lastYear}`),
   t(`Netto-Saldo ${firstYear}-${lastYear}`, `Saldo netto ${firstYear}-${lastYear}`, `Saldo net ${firstYear}-${lastYear}`),
   t('Quote ‰/Jahr', 'Tasso ‰/anno', 'Cuota ‰/ann'),
   t('Saldo ‰/Jahr', 'Saldo ‰/anno', 'Saldo ‰/ann'),

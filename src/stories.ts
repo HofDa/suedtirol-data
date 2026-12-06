@@ -4,6 +4,7 @@ import { survey } from './butterflies';
 import apples from './data/apples.json';
 import emigration from './data/emigration.json';
 import guestData from './data/guests.json';
+import snow from './data/snow.json';
 import land from './data/land.json';
 import tourism from './data/tourism.json';
 import * as speck from './speck-data';
@@ -174,8 +175,22 @@ export function emigrationStory(lang: Lang): Story {
   };
 }
 
+export function snowStory(lang: Lang): Story {
+  const t = translator(lang);
+  return {
+    page: 'snow', topic: t('Weiße Weihnachten', 'Bianco Natale', 'Nadé blanch'),
+    question: t('Wann lag bei dir zu Weihnachten Schnee?', 'Quando è stato bianco il tuo Natale?', 'Can êl pa nëi da Nadé te to paisc?'),
+    period: '2002–2025', source: 'Eurac Research · GeoKatalog',
+    facts: [{ value: String(snow.years.length), label: t('Weihnachtsfeste aus dem All', 'Natali osservati dallo spazio', 'festes de Nadé osservades dal spaz') }],
+    preview: { kind: 'bars', values: snow.years.map((_, i) => Object.values(snow.places).filter(p => {
+      const [white, bare, unknown] = p.town[i];
+      return white > bare + unknown;
+    }).length) },
+  };
+}
+
 /** All stories in reading order. */
-export const storiesFor = (lang: Lang): Story[] => [tourismStory(lang), applesStory(lang), speckStory(lang), landStory(lang), guestsStory(lang), emigrationStory(lang), butterflyStory(lang)];
+export const storiesFor = (lang: Lang): Story[] => [tourismStory(lang), applesStory(lang), speckStory(lang), landStory(lang), guestsStory(lang), emigrationStory(lang), snowStory(lang), butterflyStory(lang)];
 
 /** The story to suggest after `page`; wraps around to the first. */
 export function nextStory(lang: Lang, page: Story['page']) {

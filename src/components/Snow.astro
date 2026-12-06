@@ -1,0 +1,91 @@
+---
+import '@fontsource-variable/fraunces';
+import '@fontsource-variable/inter';
+import '../styles/global.css';
+import '../styles/snow.css';
+import MunicipalMap from './MunicipalMap.astro';
+import { localeOf, nameOf, pathOf, translator, type Lang } from '../i18n';
+import { snowStory, nextStory } from '../stories';
+import { years, places, condition, itemUrl } from '../snow-data';
+import land from '../data/land.json';
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const t = translator(lang);
+const story = snowStory(lang);
+const next = nextStory(lang, 'snow');
+const initial = '021077';
+const names = Object.entries(land.places).map(([id, p]) => ({id, name: nameOf(p,id,lang)})).sort((a,b) => a.name.localeCompare(b.name, localeOf(lang)));
+const labels = {
+  snow: t('Mehrheit verschneit','Prevale la neve','Preval la nëi'),
+  bare: t('Mehrheit schneefrei','Prevale il suolo senza neve','Preval le terac'),
+  open: t('Mehrheit offen','Esito incerto','Resultat nia tlêr'),
+};
+const symbols = {snow:'❄', bare:'○', open:'?'};
+const station = t('Innichen','San Candido','San Ciana');
+const city = t('Bozen','Bolzano','Balsan');
+const total = years.length;
+const last = years.at(-1)!;
+const site = t('Südtirol in Zahlen','Alto Adige in cifre','Südtirol te cifres');
+---
+<!doctype html>
+<html lang={lang}>
+<head>
+  <meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="description" content={story.question}/><title>{story.topic} · {site}</title>
+  {(['de','it','lld'] as Lang[]).map(l => <link rel="alternate" hreflang={l} href={pathOf(l,'snow')}/>)}
+</head>
+<body class="winter">
+<header class="winter-nav"><a href={pathOf(lang)}>‹ {site}</a><nav aria-label={t('Sprache','Lingua','Lingaz')}>{(['de','it','lld'] as Lang[]).map(l => <a lang={l} aria-current={l===lang?'page':undefined} href={pathOf(l,'snow')}>{l==='lld'?'LAD':l.toUpperCase()}</a>)}</nav></header>
+<main class="winter-main">
+  <header class="winter-intro" id="start">
+    <p class="winter-kicker">{t('Südtirol aus dem All','Alto Adige dallo spazio','Südtirol dal spaz')} · 2002–2025</p>
+    <h1>{story.question}</h1>
+    <p>{t('Der Blick aus dem Fenster bleibt dir in Erinnerung. Ein Satellit hat denselben Tag festgehalten. Entdecke 24 Weihnachtstage in deinem Ort.', 'Ti ricordi la vista dalla finestra a Natale? Un satellite ha osservato lo stesso giorno. Esplora 24 Natali nel tuo paese.', 'Te recordeste la vedla da finestra da Nadé? N satelit à osservé le medemo de. Descurí 24 festes de Nadé te to paisc.')}</p>
+  </header>
+  <section class="winter-card" id="kalender">
+    <h2>{t('Dein Weihnachtskalender','Il tuo calendario di Natale','To calëndar da Nadé')}</h2>
+    <div class="winter-controls">
+      <label>{t('Gemeinde','Comune','Comun')}<select id="snow-place">{names.map(n=><option value={n.id} selected={n.id===initial}>{n.name}</option>)}</select></label>
+      <label>{t('Dein Geburtsjahr','Anno di nascita','Ann de nasciüda')}<select id="snow-birth"><option value="0">{t('Alle Jahre','Tutti gli anni','Düć i agn')}</option>{Array.from({length: last-1900+1},(_,i)=>last-i).map(y=><option>{y}</option>)}</select></label>
+    </div>
+    <h3 id="winter-headline" aria-live="polite"></h3><p id="winter-period"></p>
+    <div class="winter-calendar">{years.map((year,i)=>{
+      const state=condition(places[initial].town[i]);
+      return <button data-year={year} data-state={state} aria-label={year+' · '+labels[state]} aria-pressed={year===last}><span aria-hidden="true">{symbols[state]}</span>{year}</button>
+    })}</div>
+    <div class="winter-key">{(Object.keys(labels) as (keyof typeof labels)[]).map(k=><span><b data-state={k}>{symbols[k]}</b>{labels[k]}</span>)}</div>
+    <noscript>{t('Für Ortswahl und Karte bitte JavaScript aktivieren. Der Kalender zeigt Innichen.','Attiva JavaScript per cambiare comune e usare la mappa. Il calendario mostra San Candido.','Ativëia JavaScript por la chêrta y la seleziun. Le calëndar mostra San Ciana.')}</noscript>
+  </section>
+  <section class="winter-card winter-map" id="karte">
+    <p class="winter-kicker">{t('116 Gemeinden','116 comuni','116 comuns')}</p>
+    <h2>{t('Schnee im Ort oder am Berg?','Neve in paese o in montagna?','Nëi te paisc o sö por munt?')}</h2>
+    <p>{t('Wähle ein Jahr und tippe auf eine Gemeinde. Die Karte zeigt, ob auf mehr als der Hälfte der Rasterzellen Schnee oder schneefreier Boden erkennbar war.', 'Scegli un anno e tocca un comune. La mappa indica se in oltre metà delle celle era visibile neve o terreno senza neve.', 'Töl n ann y toca n comun. La chêrta mostra sce te plü co la mesadé dles cëlores êl nëi o terac da odëi.')}</p>
+    <div class="winter-controls">
+      <label>{t('Kartenausschnitt','Superficie analizzata','Raion analisè')}<select id="snow-scope"><option value="town">{t('Hauptort','Abitato principale','Paisc prinzipal')}</option><option value="area">{t('Ganzes Gemeindegebiet','Intero comune','Döt le comun')}</option></select></label>
+      <label>25.12.<select id="snow-year">{years.map(y=><option selected={y===last}>{y}</option>)}</select></label>
+    </div>
+    <MunicipalMap label={t('Schneedecke am Weihnachtstag','Neve a Natale','Nëi da Nadé')}/>
+    <div class="winter-key">{(Object.keys(labels) as (keyof typeof labels)[]).map(k=><span><b data-state={k}>{symbols[k]}</b>{labels[k]}</span>)}</div>
+    <div class="winter-reading" aria-live="polite"><h3 id="snow-reading"></h3><p id="snow-counts"></p></div>
+    <a id="snow-source" href={itemUrl(total-1)}>{t('Satellitenaufnahme dieses Tages','Immagine satellitare del giorno','Inmagin dal satelit de chësc de')} ↗</a>
+  </section>
+  <section id="winterklima" class="winter-context">
+    <p class="winter-kicker">{t('Messstationen · Oktober bis April','Stazioni meteo · da ottobre ad aprile','Staziuns meteo · da otober a aurí')}</p>
+    <h2>{t('Wie viel Schnee kam im ganzen Winter dazu?', 'Quanta neve è caduta in tutto l’inverno?', 'Cotan de nëi él tomé döt l’invern?')}</h2>
+    <p>{t('Über den Zeitraum 1980–2020 ging die saisonale Neuschneesumme in Bozen stärker zurück als in Innichen. Der Trend bezieht alle Schneefälle von Oktober bis April ein.', 'Tra il 1980 e il 2020 il calo della neve fresca stagionale è stato più marcato a Bolzano che a San Candido. Il confronto include le nevicate da ottobre ad aprile.', 'Dal 1980 al 2020 é la nëi friscia sminuida deplü a Balsan co a San Ciana. Le confrunt tol ite la nëi tomada da otober a aurí.')}</p>
+    <div class="winter-stations">{[[city,75],[station,26]].map(([place,pct])=><div><span>{place}</span><i style={'--amount:'+pct+'%'}></i><strong>−{pct} %</strong></div>)}</div>
+    <a href="https://doi.org/10.1002/joc.8002">Bertoldi et al. (2023) ↗</a>
+    <h2>{t('Wenn der Schnee als Wasservorrat fehlt','Quando manca la riserva d’acqua nella neve','Canche al mëncia l’ega tla nëi')}</h2>
+    <p>{t('Im Januar 2026 steckte in der Schneedecke von Trentino-Südtirol laut Eurac 68 % weniger Wasser als im Klimamittel. Dieser Vorrat speist bei der Schneeschmelze Flüsse und Böden.', 'Nel gennaio 2026 la neve del Trentino-Alto Adige conteneva il 68 % di acqua in meno rispetto alla media climatica secondo Eurac. Al disgelo questa riserva alimenta fiumi e suoli.', 'De jené 2026 contignô la nëi dl Trentin-Südtirol le 68 % de ega demanco co la media climatica, aldò de Eurac. Canche la nëi se destësc, röia chësta ega ti rii y tl terac.')}</p>
+    <a href="https://www.eurac.edu/de/blogs/connecting-the-dots/siccita-2026-in-trentino-alto-adige-il-bilancio-dellanno-idrologico">Eurac Research · 2026 ↗</a>
+  </section>
+  <details class="winter-method"><summary>{t('Wie die Karte entsteht','Come si legge la mappa','Co che la chêrta vëgn fata')}</summary>
+    <p>{t('Wir zählen die MODIS-Rasterzellen (rund 250 m) innerhalb der Hauptorte laut Volkszählung 2001 und innerhalb der Gemeindegrenzen. Bei sehr kleinen Orten ohne Zellmittelpunkt verwenden wir die Zelle eines Punkts innerhalb des Ortes. Gebäude, Straßen und Gärten können in dieselbe Zelle fallen.', 'Contiamo le celle MODIS (circa 250 m) negli abitati principali del censimento 2001 e nei confini comunali. Per gli abitati piccoli senza centri di cella usiamo la cella di un punto interno. Una cella può comprendere tetti, strade e giardini.', 'I cuntun les cëlores MODIS (incër 250 m) ti paisc prinzipai dl censimënt 2001 y ti confins comunai. Por i paisc pici zënza zënter de cëlora adorunse la cëlora de n punt te paisc.')}</p>
+    <p>{t('Über 50 % aller Zellen müssen Schnee bzw. schneefreien Boden zeigen. Sonst bleibt das Ergebnis offen. Wolken, Wasser und fehlende Messungen zählen dabei als unbeobachtet. Der Kalender nennt das jüngste belegte Jahr im gewählten Zeitraum. Eine spätere wolkige Weihnacht kann ebenfalls weiß gewesen sein.', 'Serve oltre il 50 % di tutte le celle con neve o suolo senza neve. Altrimenti l’esito resta incerto. Nubi, acqua e dati mancanti contano come celle non osservate. Il calendario riporta l’ultimo anno documentato nel periodo scelto. Anche un Natale successivo coperto da nubi potrebbe essere stato bianco.', 'Al adora plü co le 50 % de dutes les cëlores cun nëi o terac. Sce de no resta le resultat davert. Nies, ega y dac che mëncia cuntunse sciöche nia osservá. Le calëndar mostra l’ultimo ann documenté tl tëmp chirí fora.')}</p>
+    <a href="https://edp-portal.eurac.edu/discovery/ALPS_SNOW_map_MODIS">NASA MODIS · Eurac Research (C. Notarnicola, A. Jacob, B. Ventura)</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://geoservices1.civis.bz.it/geoserver/p_bz-AdministrativeUnits/ows?service=WFS&request=GetCapabilities">GeoKatalog · {t('Orte und Gemeinden','Località e comuni','Paisc y comuns')}</a>
+  </details>
+  <a class="winter-next" href={pathOf(lang,next.page)}>{next.question} →</a>
+</main>
+<script>import '../snow';</script>
+</body></html>

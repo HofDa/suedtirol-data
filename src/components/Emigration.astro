@@ -124,6 +124,15 @@ const covXY = ids.reduce((acc, _, i) => acc + (xs[i] - meanX) * (ys[i] - meanY),
 const varX = ids.reduce((acc, _, i) => acc + (xs[i] - meanX) ** 2, 0);
 const varY = ids.reduce((acc, _, i) => acc + (ys[i] - meanY) ** 2, 0);
 const pearsonR = covXY / Math.sqrt(varX * varY);
+const wageIds = ids.filter(id => landPlaces[id].jobs?.median != null);
+const meanWage = sum(wageIds.map(id => landPlaces[id].jobs!.median)) / wageIds.length;
+const meanRateWithWage = sum(wageIds.map(rateOf)) / wageIds.length;
+const wageOffsets = wageIds.map(id => landPlaces[id].jobs!.median - meanWage);
+const rateOffsets = wageIds.map(id => rateOf(id) - meanRateWithWage);
+const wageCorrelation = twoDecimal.format(
+  sum(wageOffsets.map((x, i) => x * rateOffsets[i])) /
+  Math.sqrt(sum(wageOffsets.map(x => x * x)) * sum(rateOffsets.map(y => y * y)))
+);
 const regSlope = covXY / varX;
 const regIntercept = meanY - regSlope * meanX;
 const provinceItEmiRate = (itEmi7y / sum(series.itPop.slice(mStart))) * 1000;
@@ -149,7 +158,7 @@ const deficitArea = [
 ].join('');
 const trendRows = (i: number) => JSON.stringify([
   ['var(--warm)', t('Ausgewandert', 'Emigrati', 'Jüs demez'), people(series.itEmi[i])],
-  ['var(--accent)', t('Zugewandert', 'Rimpatriati', 'Torná'), people(series.itImm[i])],
+  ['var(--accent)', t('Zugewandert', 'Arrivati', 'Gnüs'), people(series.itImm[i])],
   ['var(--ink-2)', t('Saldo', 'Saldo', 'Saldo'), signedInt(series.itImm[i] - series.itEmi[i])],
 ]);
 
@@ -174,7 +183,7 @@ const ax = (i: number) => L + i * aBand + aBand / 2;
 const ay = (v: number) => B - (v / aMax) * (B - T);
 const ageTipRows = (a: (typeof ageRows)[number]) => JSON.stringify([
   ['var(--warm)', t('Wegzug nach DACH', 'Espatri in DACH', 'Demez te DACH'), people(a.out)],
-  ['var(--accent)', t('Zuzug aus DACH', 'Rientri da DACH', 'Da DACH'), people(a.in)],
+  ['var(--accent)', t('Zuzug aus DACH', 'Arrivi dai paesi DACH', 'Da DACH'), people(a.in)],
   ['var(--ink-2)', t('Saldo', 'Saldo', 'Saldo'), signedInt(a.net)],
 ]);
 
@@ -215,17 +224,17 @@ const steps: Step[] = [
   {
     id: 'trend', layer: 'trend', kicker: `${firstYear}–${lastYear}`, big: `× ${oneDecimal.format(emiMultiplier)}`, tone: 'warm',
     text: t(
-      `So stark ist die tatsächliche Abwanderung italienischer Staatsbürger aus Südtirol ins Ausland gestiegen: von ${people(series.itEmi[lowEmiIdx])} im Jahr ${sYears[lowEmiIdx]} auf ${people(series.itEmi[peakEmiIdx])} im Jahr ${sYears[peakEmiIdx]} (${lastYear} vorläufig: ${people(series.itEmi.at(-1)!)}). Bis ${flipYear - 1} kamen mehr zurück als gingen – seit ${flipYear} ist der Saldo jedes Jahr negativ.`,
-      `Di tanto è cresciuta l’emigrazione effettiva di cittadini italiani dall’Alto Adige verso l’estero: da ${people(series.itEmi[lowEmiIdx])} nel ${sYears[lowEmiIdx]} a ${people(series.itEmi[peakEmiIdx])} nel ${sYears[peakEmiIdx]} (${lastYear} provvisorio: ${people(series.itEmi.at(-1)!)}). Fino al ${flipYear - 1} i rientri superavano le partenze; dal ${flipYear} il saldo è negativo ogni anno.`,
-      `De tan é cresciüda l’emigraziun efetiva de zitadins talians da Südtirol a l’ester: da ${people(series.itEmi[lowEmiIdx])} tl ${sYears[lowEmiIdx]} a ${people(series.itEmi[peakEmiIdx])} tl ${sYears[peakEmiIdx]} (${lastYear} provisor: ${people(series.itEmi.at(-1)!)}). Cina al ${flipYear - 1} tornâl deplü co al jô demez; dal ${flipYear} incà é le saldo negatif vigni ann.`,
+      `So stark ist die tatsächliche Abwanderung italienischer Staatsbürger aus Südtirol ins Ausland gestiegen: von ${people(series.itEmi[lowEmiIdx])} im Jahr ${sYears[lowEmiIdx]} auf ${people(series.itEmi[peakEmiIdx])} im Jahr ${sYears[peakEmiIdx]} (${lastYear} vorläufig: ${people(series.itEmi.at(-1)!)}). Bis ${flipYear - 1} überwogen die Zuzüge aus dem Ausland – seit ${flipYear} ist der Saldo jedes Jahr negativ.`,
+      `Di tanto è cresciuta l’emigrazione effettiva di cittadini italiani dall’Alto Adige verso l’estero: da ${people(series.itEmi[lowEmiIdx])} nel ${sYears[lowEmiIdx]} a ${people(series.itEmi[peakEmiIdx])} nel ${sYears[peakEmiIdx]} (${lastYear} provvisorio: ${people(series.itEmi.at(-1)!)}). Fino al ${flipYear - 1} gli arrivi dall’estero superavano le partenze; dal ${flipYear} il saldo è negativo ogni anno.`,
+      `De tan é cresciüda l’emigraziun efetiva de zitadins talians da Südtirol a l’ester: da ${people(series.itEmi[lowEmiIdx])} tl ${sYears[lowEmiIdx]} a ${people(series.itEmi[peakEmiIdx])} tl ${sYears[peakEmiIdx]} (${lastYear} provisor: ${people(series.itEmi.at(-1)!)}). Cina al ${flipYear - 1} gnôl deplü dal ester co al jô demez; dal ${flipYear} incà é le saldo negatif vigni ann.`,
     ),
   },
   {
     id: 'mask', layer: 'mask', kicker: t(`Verdecktes Minus · ${recentYears[0]}–${lastYear}`, `Un rosso nascosto · ${recentYears[0]}–${lastYear}`, `N minus scunü · ${recentYears[0]}–${lastYear}`), big: signedInt(itNet7y), tone: 'warm',
     text: t(
-      `So viele italienische Staatsbürger verlor Südtirol in sieben Jahren netto ans Ausland (${people(itEmi7y)} zogen weg, ${people(itImm7y)} kamen zurück). Im gesamten Wanderungssaldo bleibt das unsichtbar, weil im selben Zeitraum netto ${signedInt(forNet7y)} ausländische Staatsbürger zuzogen.`,
-      `Tanti cittadini italiani ha perso l’Alto Adige in sette anni al netto verso l’estero (${people(itEmi7y)} partenze contro ${people(itImm7y)} rientri). Nel saldo migratorio complessivo il calo sparisce, coperto da ${signedInt(forNet7y)} cittadini stranieri in più nello stesso periodo.`,
-      `Tan de zitadins talians à Südtirol pordü te set agn al net cuntra l’ester (${people(itEmi7y)} jüs demez, ${people(itImm7y)} torná). Tl saldo total ne se vëighel nia, ajache tl medem tëmp él gnü ${signedInt(forNet7y)} zitadins foresć al net.`,
+      `So viele italienische Staatsbürger verlor Südtirol in sieben Jahren netto ans Ausland (${people(itEmi7y)} zogen weg, ${people(itImm7y)} zogen aus dem Ausland zu). Im gesamten Wanderungssaldo bleibt das unsichtbar, weil im selben Zeitraum netto ${signedInt(forNet7y)} ausländische Staatsbürger zuzogen.`,
+      `Tanti cittadini italiani ha perso l’Alto Adige in sette anni al netto verso l’estero (${people(itEmi7y)} partenze contro ${people(itImm7y)} arrivi dall’estero). Nel saldo migratorio complessivo il calo sparisce, coperto da ${signedInt(forNet7y)} cittadini stranieri in più nello stesso periodo.`,
+      `Tan de zitadins talians à Südtirol pordü te set agn al net cuntra l’ester (${people(itEmi7y)} jüs demez, ${people(itImm7y)} gnüs dal ester). Tl saldo total ne se vëighel nia, ajache tl medem tëmp él gnü ${signedInt(forNet7y)} zitadins foresć al net.`,
     ),
   },
   {
@@ -239,7 +248,7 @@ const steps: Step[] = [
   {
     id: 'young', layer: 'age', kicker: t(`Altersgruppe 20–29 · ${flows2023.year}`, `Fascia 20–29 anni · ${flows2023.year}`, `Eté 20–29 agn · ${flows2023.year}`), big: `${whole.format(youngShareOfLoss)} %`, tone: 'warm',
     text: t(
-      `des gesamten DACH-Wanderungsverlusts (${signedInt(dachTotalNet)}) entsteht in einer einzigen Altersgruppe: Bei den 20- bis 29-Jährigen zogen ${flows2023.year} ${people(age2029.out)} Menschen nach Österreich, Deutschland oder in die Schweiz – nur ${people(age2029.in)} kamen zurück. Nach Österreich gingen ${oneDecimal.format(atYoungRatio)}-mal so viele, wie von dort zuzogen.`,
+      `des gesamten DACH-Wanderungsverlusts (${signedInt(dachTotalNet)}) entsteht in einer einzigen Altersgruppe: Bei den 20- bis 29-Jährigen zogen ${flows2023.year} ${people(age2029.out)} Menschen nach Österreich, Deutschland oder in die Schweiz – nur ${people(age2029.in)} zogen aus diesen Ländern zu. Nach Österreich gingen ${oneDecimal.format(atYoungRatio)}-mal so viele, wie von dort zuzogen.`,
       `dell’intera perdita verso i paesi DACH (${signedInt(dachTotalNet)}) si concentra in una sola fascia d’età: tra i 20 e i 29 anni nel ${flows2023.year} sono partite ${people(age2029.out)} persone verso Austria, Germania o Svizzera, contro soli ${people(age2029.in)} arrivi. Verso l’Austria le partenze sono ${oneDecimal.format(atYoungRatio)} volte gli arrivi.`,
       `de döta la pordüda cuntra i paisc DACH (${signedInt(dachTotalNet)}) vëgn da na sola grupa d’eté: danter 20 y 29 agn él tl ${flows2023.year} jü demez ${people(age2029.out)} porsones te Austria, Germania o Svizera – ma ${people(age2029.in)} é gnüdes. Te l’Austria él jü ${oneDecimal.format(atYoungRatio)} iades tan co al é gnü.`,
     ),
@@ -255,9 +264,9 @@ const steps: Step[] = [
   {
     id: 'return', layer: 'return', kicker: t('Nach zehn Jahren', 'Dopo dieci anni', 'Do diesc agn'), big: t('1 von 4', '1 su 4', '1 sön 4'),
     text: t(
-      `Von den in Südtirol geborenen Auswanderern der Jahre 2011 bis 2015 war zehn Jahre nach dem Wegzug nur ein Viertel (${ams.returnAfter10YearsPct} %) wieder im Land gemeldet. Drei von vier (${100 - ams.returnAfter10YearsPct} %) blieben im Ausland.`,
-      `Tra i nati in Alto Adige emigrati tra il 2011 e il 2015, dieci anni dopo la partenza solo un quarto (${ams.returnAfter10YearsPct} %) risultava di nuovo residente in provincia. Tre su quattro (${100 - ams.returnAfter10YearsPct} %) erano ancora all’estero.`,
-      `Di emigrá nasciüs te Südtirol danter le 2011 y le 2015 ê do diesc agn ma n cuart (${ams.returnAfter10YearsPct} %) indô scrit ite tl paîsc. Trëi sön cater (${100 - ams.returnAfter10YearsPct} %) é restá a l’ester.`,
+      `Von den in Südtirol geborenen Auswanderern der Jahre 2011 bis 2015 war zehn Jahre nach dem Wegzug nur ein Viertel (${ams.returnAfter10YearsPct} %) wieder im Land gemeldet.`,
+      `Tra i nati in Alto Adige emigrati tra il 2011 e il 2015, dieci anni dopo la partenza solo un quarto (${ams.returnAfter10YearsPct} %) risultava di nuovo residente in provincia.`,
+      `Di emigrá nasciüs te Südtirol danter le 2011 y le 2015 ê do diesc agn ma n cuart (${ams.returnAfter10YearsPct} %) indô scrit ite tl paîsc.`,
     ),
   },
   {
@@ -271,18 +280,18 @@ const steps: Step[] = [
   {
     id: 'map', layer: 'map', kicker: t(`Alle ${ids.length} Gemeinden · ${recentYears[0]}–${lastYear}`, `Tutti i ${ids.length} comuni · ${recentYears[0]}–${lastYear}`, `Düć i ${ids.length} comuns · ${recentYears[0]}–${lastYear}`), big: perMille(emiPlaces[byRate[0]].itEmiRate),
     text: t(
-      `italienische Staatsbürger pro 1.000 Einwohner zogen in ${name(byRate[0])} jedes Jahr ins Ausland – Spitzenwert vor ${name(byRate[1])}, ${name(byRate[2])} und ${name(byRate[3])}. Hohe Quoten treffen Grenzorte wie ${name('021103')} (im AIRE ${oneDecimal.format(taufers.aire)} ‰) ebenso wie Bezirkshauptorte (${name('021013')}, ${name('021011')}, ${name('021093')}).`,
-      `cittadini italiani ogni 1.000 residenti sono partiti ogni anno per l’estero da ${name(byRate[0])}, davanti a ${name(byRate[1])}, ${name(byRate[2])} e ${name(byRate[3])}. Valori alti accomunano comuni di confine come ${name('021103')} (AIRE ${oneDecimal.format(taufers.aire)} ‰) e capoluoghi di valle (${name('021013')}, ${name('021011')}, ${name('021093')}).`,
-      `zitadins talians vigni 1.000 abitanc é jüs vigni ann a l’ester da ${name(byRate[0])}, dant da ${name(byRate[1])}, ${name(byRate[2])} y ${name(byRate[3])}. Valurs alć toca comuns de confin sciöche ${name('021103')} (AIRE ${oneDecimal.format(taufers.aire)} ‰) y zëntri de val (${name('021013')}, ${name('021011')}, ${name('021093')}).`,
+      `italienische Staatsbürger pro 1.000 Einwohner mit italienischer Staatsbürgerschaft zogen in ${name(byRate[0])} jedes Jahr ins Ausland – Spitzenwert vor ${name(byRate[1])}, ${name(byRate[2])} und ${name(byRate[3])}. Hohe Quoten treffen Grenzorte wie ${name('021103')} (im AIRE ${oneDecimal.format(taufers.aire)} ‰) ebenso wie Bezirkshauptorte (${name('021013')}, ${name('021011')}, ${name('021093')}).`,
+      `cittadini italiani ogni 1.000 residenti italiani sono partiti ogni anno per l’estero da ${name(byRate[0])}, davanti a ${name(byRate[1])}, ${name(byRate[2])} e ${name(byRate[3])}. Valori alti accomunano comuni di confine come ${name('021103')} (AIRE ${oneDecimal.format(taufers.aire)} ‰) e capoluoghi di valle (${name('021013')}, ${name('021011')}, ${name('021093')}).`,
+      `zitadins talians vigni 1.000 abitanc talians é jüs vigni ann a l’ester da ${name(byRate[0])}, dant da ${name(byRate[1])}, ${name(byRate[2])} y ${name(byRate[3])}. Valurs alć toca comuns de confin sciöche ${name('021103')} (AIRE ${oneDecimal.format(taufers.aire)} ‰) y zëntri de val (${name('021013')}, ${name('021011')}, ${name('021093')}).`,
     ),
     attrs: { 'data-measure': 'rate', 'data-focus': topFocus.join(' ') },
   },
   {
     id: 'prices', layer: 'prices', kicker: t('Abwanderung und Wohnpreise', 'Emigrazione e prezzi delle case', 'Emigraziun y pretsc dles ćiases'), big: `r = ${twoDecimal.format(pearsonR)}`,
     text: t(
-      `Kein einfacher Zusammenhang auf Gemeindeebene: Wo Wohnungen am teuersten sind, wandern nicht die meisten Menschen ab. ${name('021026')} (${number.format(corvara.price)} €/m²) hat eine der tiefsten Quoten (${perMille(corvara.rate)}), das viel günstigere ${name('021103')} (${number.format(taufers.price)} €/m²) eine der höchsten (${perMille(taufers.rate)}). Grenzlage, Studienorte und das landesweite Lohngefälle zum DACH-Raum wiegen schwerer als der lokale Quadratmeterpreis.`,
-      `Nessun legame semplice a livello comunale: dove le case costano di più non si emigra di più. ${name('021026')} (${number.format(corvara.price)} €/m²) ha uno dei tassi più bassi (${perMille(corvara.rate)}), mentre ${name('021103')} (${number.format(taufers.price)} €/m²) uno dei più alti (${perMille(taufers.rate)}). Confine, poli scolastici e divario salariale provinciale verso l’area DACH pesano più del prezzo al metro quadro del singolo paese.`,
-      `Degügn lian sëimpl a livel comunal: olà che les ćiases é plü ciares ne vál nia demez le plü. ${name('021026')} (${number.format(corvara.price)} €/m²) à una dles cuotes plü basses (${perMille(corvara.rate)}), ${name('021103')} (${number.format(taufers.price)} €/m²) una dles plü altes (${perMille(taufers.rate)}). Confin, zëntri de scora y la diferënza de paiamënt cun i paisc DACH pëisa deplü co le priesc al meter cuadrat dl paîsc.`,
+      `Kein einfacher Zusammenhang auf Gemeindeebene: Wo Wohnungen am teuersten sind, wandern nicht die meisten Menschen ab. ${name('021026')} (${number.format(corvara.price)} €/m²) hat eine der tiefsten Quoten (${perMille(corvara.rate)}), das viel günstigere ${name('021103')} (${number.format(taufers.price)} €/m²) eine der höchsten (${perMille(taufers.rate)}).`,
+      `Nessun legame semplice a livello comunale: dove le case costano di più non si emigra di più. ${name('021026')} (${number.format(corvara.price)} €/m²) ha uno dei tassi più bassi (${perMille(corvara.rate)}), mentre ${name('021103')} (${number.format(taufers.price)} €/m²) uno dei più alti (${perMille(taufers.rate)}).`,
+      `Degügn lian sëimpl a livel comunal: olà che les ćiases é plü ciares ne vál nia demez le plü. ${name('021026')} (${number.format(corvara.price)} €/m²) à una dles cuotes plü basses (${perMille(corvara.rate)}), ${name('021103')} (${number.format(taufers.price)} €/m²) una dles plü altes (${perMille(taufers.rate)}).`,
     ),
   },
   {
@@ -297,7 +306,7 @@ const steps: Step[] = [
 
 const list = ids.map((id) => [id, name(id)] as const).sort((a, b) => a[1].localeCompare(b[1], lang === 'lld' ? 'de' : lang));
 const emiWord = t('Ausgewandert', 'Emigrati', 'Emigrá');
-const immWord = t('Zurückgekehrt', 'Rimpatriati', 'Torná');
+const immWord = t('Zugezogen', 'Arrivati', 'Gnüs');
 ---
 <StoryPage
   lang={lang}
@@ -496,7 +505,7 @@ const immWord = t('Zurückgekehrt', 'Rimpatriati', 'Torná');
         </div>
         <p class="crowd-legend return-legend">
           <span class="back"><i class="person ret-p back"></i><b>{ams.returnAfter10YearsPct} %</b> {t('zurück', 'tornati', 'torná')}</span>
-          <span class="away"><i class="person ret-p away"></i><b>{100 - ams.returnAfter10YearsPct} %</b> {t('weiter im Ausland', 'ancora all’estero', 'ćiamó a l’ester')}</span>
+          <span class="away"><i class="person ret-p away"></i><b>{100 - ams.returnAfter10YearsPct} %</b> {t('ohne Wohnsitzmeldung in Südtirol', 'senza residenza in Alto Adige', 'zënza residënza te Südtirol')}</span>
         </p>
       </div>
       <p class="land-key">{t('1 Figur = 5 % der untersuchten Abgewanderten · Quelle: Arbeitsmarktservice', '1 figura = 5 % degli emigrati analizzati · Fonte: Servizio mercato del lavoro', '1 figura = 5 % di emigrá analizá · Fontana: Sorvisc dl marcé dl laur')}</p>
@@ -606,28 +615,41 @@ const immWord = t('Zurückgekehrt', 'Rimpatriati', 'Torná');
         <div class="detail-spark" id="detail-spark" aria-hidden="true"></div>
         <dl class="facts-list">
           <div><dt>{t(`Ausgewandert ${recentYears[0]}–${lastYear}`, `Emigrati ${recentYears[0]}–${lastYear}`, `Emigrá ${recentYears[0]}–${lastYear}`)}</dt><dd id="detail-emi"></dd></div>
-          <div><dt>{t(`Zurückgekehrt ${recentYears[0]}–${lastYear}`, `Rimpatriati ${recentYears[0]}–${lastYear}`, `Torná ${recentYears[0]}–${lastYear}`)}</dt><dd id="detail-imm"></dd></div>
+          <div><dt>{t(`Aus dem Ausland zugezogen ${recentYears[0]}–${lastYear}`, `Arrivi dall’estero ${recentYears[0]}–${lastYear}`, `Gnüs dal ester ${recentYears[0]}–${lastYear}`)}</dt><dd id="detail-imm"></dd></div>
           <div><dt>{t(`Netto-Saldo ${recentYears[0]}–${lastYear}`, `Saldo netto ${recentYears[0]}–${lastYear}`, `Saldo net ${recentYears[0]}–${lastYear}`)}</dt><dd id="detail-netsum"></dd></div>
           <div><dt>{t(`Wohnung Ortskern ${land.prices.year}`, `Casa in centro ${land.prices.year}`, `Ćiasa tl zënter ${land.prices.year}`)}</dt><dd id="detail-price"></dd></div>
           <div><dt>{t(`Medianlohn Arbeitsort ${land.wages.years.at(-1)}`, `Retribuzione mediana lavoro ${land.wages.years.at(-1)}`, `Paiamënt mediann laur ${land.wages.years.at(-1)}`)}</dt><dd id="detail-wage"></dd></div>
+          <div><dt>{t(`Beschäftigte in der Privatwirtschaft am Arbeitsort ${land.wages.years.at(-1)}`, `Dipendenti privati per luogo di lavoro ${land.wages.years.at(-1)}`, `Dependënc privac al post de laur ${land.wages.years.at(-1)}`)}</dt><dd id="detail-jobs"></dd></div>
           <div><dt>{t(`Einwohner ${lastYear}`, `Abitanti ${lastYear}`, `Abitanc ${lastYear}`)}</dt><dd id="detail-pop"></dd></div>
         </dl>
         <a id="download" class="link-button" download="abwanderung-gemeinden.csv">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16" /></svg>
           {t('Gemeindedaten als CSV', 'Dati comunali in CSV', 'Dac di comuns sciöche CSV')}
         </a>
+        <p>{t(
+          `Lohn und Abwanderung im Gemeindevergleich: Für die ${wageIds.length} Gemeinden mit Lohnangabe beträgt die Pearson-Korrelation zwischen dem Medianjahreslohn am Arbeitsort (${land.wages.years.at(-1)}) und der jährlichen Wegzugsquote italienischer Einwohner (${recentYears[0]}–${lastYear}) r = ${wageCorrelation}. Jede Gemeinde zählt gleich. Der Lohn beschreibt die dort Beschäftigten, die Wegzugsquote die dort Wohnenden.`,
+          `Nei ${wageIds.length} comuni con dati salariali, la correlazione di Pearson fra la retribuzione annua mediana per luogo di lavoro (${land.wages.years.at(-1)}) e il tasso annuo di espatrio dei residenti italiani (${recentYears[0]}–${lastYear}) è r = ${wageCorrelation}. Ogni comune pesa ugualmente. I salari riguardano chi vi lavora e gli espatri chi vi risiede.`,
+          `Ti ${wageIds.length} comuns cun dac sön i paiamënc é la correlaziun de Pearson danter le paiamënt mediann al post de laur (${land.wages.years.at(-1)}) y la cuota anuala de emigraziun di abitanc talians (${recentYears[0]}–${lastYear}) r = ${wageCorrelation}. Vigni comun cunta valgamia. I paiamënc reverda chi che laora iló, les emigraziuns chi che vir iló.`,
+        )}</p>
+        <p>{t(
+          `In vergleichbaren Fünfjahreszeiträumen stiegen die Wegzüge der 20- bis 49-Jährigen nach Deutschland, Österreich und in die Schweiz von höchstens ${people(ams.dach5yEarlierMax)} auf rund ${people(ams.dach5yRecent)}. Zwischen den Zeiträumen liegen etwa 15 Jahre (Arbeitsmarktservice, 2025).`,
+          `In periodi comparabili di cinque anni, le partenze dei 20–49enni verso Germania, Austria e Svizzera sono salite da un massimo di ${people(ams.dach5yEarlierMax)} a circa ${people(ams.dach5yRecent)}. I periodi distano circa 15 anni (Servizio mercato del lavoro, 2025).`,
+          `Te periodes de cinch agn é i 20–49 agn che va demez te Germania, Austria y Svizera carsciüs da alplü ${people(ams.dach5yEarlierMax)} a incër ${people(ams.dach5yRecent)}. Les periodes é a na desfarënza de incër 15 agn (Sorvisc dl marcé dl laur, 2025).`,
+        )}</p>
         <details class="sources">
           <summary>{t('Quellen und Methode', 'Fonti e metodo', 'Fontanes y metoda')}</summary>
           <p>{t(
-            `Abwanderung und Rückkehr (${firstYear}–${lastYear}): ISTAT, Ricostruzione del bilancio demografico comunale (RBD, 2002–2018) sowie Bilancio demografico comunale P2 (Gesamtbevölkerung) und P3 (ausländische Staatsbürger), 2019–2025 (2025 vorläufig). Die Werte für italienische Staatsbürger ab 2019 ergeben sich exakt als P2 minus P3. Gemeinde-Quoten sind Jahresdurchschnitte ${recentYears[0]}–${lastYear} je 1.000 italienische Einwohner, um Zufallsschwankungen kleiner Orte zu glätten. Wanderungen nach Zielland und Alter (${flows2023.year}): ASTAT, Demografische Daten 2024 (astat data 02/2026), Tab. 5.2 (alle Staatsbürgerschaften). AIRE-Bestand ${aire.year}: ASTAT, astat info 18/2026 sowie Antwort der Landesregierung auf Landtagsanfrage Nr. 1633/26 vom 5.6.2026 (Aufschlüsselung nach Geburtsort). Bildungsabschlüsse und 10-Jahres-Rückkehrquote: Arbeitsmarktservice Südtirol, Arbeitsmarkt-News 10/2025. Rückkehrmotive: Südstern / Universität Innsbruck ${suedstern.year} (n = ${suedstern.n}; Netzwerkbefragung hochqualifizierter Auslandssüdtiroler, nicht repräsentativ für alle AIRE-Eingetragenen) sowie ASTAT Jugendstudie ${youth.year} (astat info presse 11/2026). Immobilienpreise und Löhne: wie in der Geschichte „Boden & Wohnen“ (ASTAT 01/2026 und 10/2026).`,
-            `Emigrazioni e rientri (${firstYear}–${lastYear}): ISTAT, Ricostruzione del bilancio demografico comunale (RBD, 2002–2018) e Bilancio demografico comunale P2 (totale) e P3 (stranieri), 2019–2025 (2025 provvisorio). I valori per i cittadini italiani dal 2019 derivano esattamente da P2 meno P3. I tassi comunali sono medie annue ${recentYears[0]}–${lastYear} per 1.000 residenti italiani, per ridurre le oscillazioni nei piccoli comuni. Flussi per Stato ed età (${flows2023.year}): ASTAT, Dati demografici 2024 (astat data 02/2026), Tav. 5.2 (tutte le cittadinanze). Stock AIRE ${aire.year}: ASTAT, astat info 18/2026 e risposta della Giunta all’interrogazione consiliare n. 1633/26 del 5.6.2026 (ripartizione per luogo di nascita). Titoli di studio e rientro dopo 10 anni: Servizio mercato del lavoro, Mercato del lavoro news 10/2025. Motivi del mancato rientro: Südstern / Università di Innsbruck ${suedstern.year} (n = ${suedstern.n}; indagine sulla rete di qualificati all’estero, non rappresentativa di tutti gli iscritti AIRE) e Studio giovani ASTAT ${youth.year} (astat info stampa 11/2026). Prezzi delle case e retribuzioni: come nella storia «Suolo e casa» (ASTAT 01/2026 e 10/2026).`,
-            `Emigraziuns y rientri (${firstYear}–${lastYear}): ISTAT, Ricostruzione del bilancio demografico comunale (RBD, 2002–2018) y Bilancio demografico comunale P2 (total) y P3 (foresć), 2019–2025 (2025 provisor). I valurs por zitadins talians dal 2019 vëgn da P2 manco P3. Les cuotes comunales é medies anuales ${recentYears[0]}–${lastYear} por 1.000 abitanc talians. Flusc por Stat y eté (${flows2023.year}): ASTAT, Dac demografics 2024 (astat data 02/2026), Tab. 5.2. AIRE ${aire.year}: ASTAT, astat info 18/2026 y resposta dla Junta ala domanda dl Consëi n. 1633/26 di 5.6.2026. Formaziun y rientro do 10 agn: Sorvisc dl marcé dl laur 10/2025. Motifs: Südstern / Univ. Dispruch ${suedstern.year} (n = ${suedstern.n}, nia rapresentatif por düć i scric AIRE) y Stüde sön i jogn ASTAT ${youth.year} (astat info stampa 11/2026). Pretsc dles ćiases y paiamënc: sciöche tla storia «Tera y ćiasa» (ASTAT 01/2026 y 10/2026).`,
+            `Wegzüge und Zuzüge über die Staatsgrenze (${firstYear}–${lastYear}): ISTAT, Ricostruzione del bilancio demografico comunale (RBD, 2002–2018) sowie Bilancio demografico comunale P2 (Gesamtbevölkerung) und P3 (ausländische Staatsbürger), 2019–2025 (2025 vorläufig). Die Werte für italienische Staatsbürger ab 2019 ergeben sich exakt als P2 minus P3. Gemeinde-Quoten sind Jahresdurchschnitte ${recentYears[0]}–${lastYear} je 1.000 italienische Einwohner, um Zufallsschwankungen kleiner Orte zu glätten. Wanderungen nach Zielland und Alter (${flows2023.year}): ASTAT, Demografische Daten 2024 (astat data 02/2026), Tab. 5.2 (alle Staatsbürgerschaften). AIRE-Bestand ${aire.year}: ASTAT, astat info 18/2026 sowie Antwort der Landesregierung auf Landtagsanfrage Nr. 1633/26 vom 5.6.2026 (Aufschlüsselung nach Geburtsort). Bildungsabschlüsse und 10-Jahres-Rückkehrquote: Arbeitsmarktservice Südtirol, Arbeitsmarkt-News 10/2025. Rückkehrmotive: Südstern / Universität Innsbruck ${suedstern.year} (n = ${suedstern.n}; Netzwerkbefragung hochqualifizierter Auslandssüdtiroler, nicht repräsentativ für alle AIRE-Eingetragenen) sowie ASTAT Jugendstudie ${youth.year} (astat info presse 11/2026). Immobilienpreise und Löhne: wie in der Geschichte „Boden & Wohnen“ (ASTAT 01/2026 und 10/2026).`,
+            `Emigrazioni e immigrazioni (${firstYear}–${lastYear}): ISTAT, Ricostruzione del bilancio demografico comunale (RBD, 2002–2018) e Bilancio demografico comunale P2 (totale) e P3 (stranieri), 2019–2025 (2025 provvisorio). I valori per i cittadini italiani dal 2019 derivano esattamente da P2 meno P3. I tassi comunali sono medie annue ${recentYears[0]}–${lastYear} per 1.000 residenti italiani, per ridurre le oscillazioni nei piccoli comuni. Flussi per Stato ed età (${flows2023.year}): ASTAT, Dati demografici 2024 (astat data 02/2026), Tav. 5.2 (tutte le cittadinanze). Stock AIRE ${aire.year}: ASTAT, astat info 18/2026 e risposta della Giunta all’interrogazione consiliare n. 1633/26 del 5.6.2026 (ripartizione per luogo di nascita). Titoli di studio e rientro dopo 10 anni: Servizio mercato del lavoro, Mercato del lavoro news 10/2025. Motivi del mancato rientro: Südstern / Università di Innsbruck ${suedstern.year} (n = ${suedstern.n}; indagine sulla rete di qualificati all’estero, non rappresentativa di tutti gli iscritti AIRE) e Studio giovani ASTAT ${youth.year} (astat info stampa 11/2026). Prezzi delle case e retribuzioni: come nella storia «Suolo e casa» (ASTAT 01/2026 e 10/2026).`,
+            `Emigraziuns y imigraziuns (${firstYear}–${lastYear}): ISTAT, Ricostruzione del bilancio demografico comunale (RBD, 2002–2018) y Bilancio demografico comunale P2 (total) y P3 (foresć), 2019–2025 (2025 provisor). I valurs por zitadins talians dal 2019 vëgn da P2 manco P3. Les cuotes comunales é medies anuales ${recentYears[0]}–${lastYear} por 1.000 abitanc talians. Flusc por Stat y eté (${flows2023.year}): ASTAT, Dac demografics 2024 (astat data 02/2026), Tab. 5.2. AIRE ${aire.year}: ASTAT, astat info 18/2026 y resposta dla Junta ala domanda dl Consëi n. 1633/26 di 5.6.2026. Formaziun y rientro do 10 agn: Sorvisc dl marcé dl laur 10/2025. Motifs: Südstern / Univ. Dispruch ${suedstern.year} (n = ${suedstern.n}, nia rapresentatif por düć i scric AIRE) y Stüde sön i jogn ASTAT ${youth.year} (astat info stampa 11/2026). Pretsc dles ćiases y paiamënc: sciöche tla storia «Tera y ćiasa» (ASTAT 01/2026 y 10/2026).`,
           )}</p>
           <ul>
+            <li><a href="https://api-idap.landtag-bz.org/doc/IDAP_802568.pdf">{t('Landtagsanfrage', 'Interrogazione', 'Domanda al Consëi')} 1633/26 · 05.06.2026</a></li>
             <li><a href="https://demo.istat.it/">ISTAT · Demo (RBD, P2, P3)</a></li>
+            <li><a href="https://astat.provinz.bz.it/de/publikationen/suedtirolerinnen-und-suedtiroler-mit-wohnsitz-im-ausland-2024">ASTAT · AIRE 2024</a></li>
             <li><a href="https://astat.provinz.bz.it/">ASTAT · {t('AIRE 18/2026, Demografie 02/2026, Jugendstudie 2026', 'AIRE 18/2026, Demografia 02/2026, Studio giovani 2026', 'AIRE 18/2026, Demografia 02/2026, Stüde sön i jogn 2026')}</a></li>
-            <li><a href="https://www.provinz.bz.it/de/arbeitsmarkt-news">{t('Arbeitsmarktservice · Arbeitsmarkt-News 10/2025', 'Servizio mercato del lavoro · News 10/2025', 'Sorvisc dl marcé dl laur · News 10/2025')}</a></li>
-            <li><a href="https://www.suedstern.org/">Südstern · {t('Studie Universität Innsbruck 2026', 'Studio Università di Innsbruck 2026', 'Stüde Università de Dispruch 2026')}</a></li>
+            <li><a href="https://assets-eu-01.kc-usercontent.com/a0e24cdf-7b6b-010e-94fe-bdbecae481ee/efca067d-f4a3-47dc-9b9a-0594bea236b3/News_2025_10-Internet.pdf">{t('Arbeitsmarktservice · Arbeitsmarkt-News 10/2025', 'Servizio mercato del lavoro · News 10/2025', 'Sorvisc dl marcé dl laur · News 10/2025')}</a></li>
+            <li><a href="https://www.suedstern.org/files/documents/press/1429/e95e437d351c1bf239c82da2e28bb4c869063020.pdf">Südstern · {t('Studie Universität Innsbruck 2026', 'Studio Università di Innsbruck 2026', 'Stüde Università de Dispruch 2026')}</a></li>
           </ul>
         </details>
       </div>
