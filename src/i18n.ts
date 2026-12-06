@@ -16,13 +16,14 @@ const LADIN_NAMES: Record<string, string> = {
 
 export const langOf = (value: string | null | undefined): Lang => (value === 'it' || value === 'lld' ? value : 'de');
 export const localeOf = (lang: Lang) => (lang === 'it' ? 'it-IT' : 'de-IT');
-export type Page = 'hub' | 'tourism' | 'apples' | 'speck' | 'butterflies' | 'land';
+export type Page = 'hub' | 'tourism' | 'apples' | 'speck' | 'butterflies' | 'land' | 'guests';
 export const routes: Record<Page, Record<Lang, string>> = {
   butterflies: { de: '/schmetterlinge/', it: '/it/farfalle/', lld: '/lld/paoi/' },
   hub: { de: '/', it: '/it/', lld: '/lld/' },
   tourism: { de: '/tourismus/', it: '/it/turismo/', lld: '/lld/turism/' },
   apples: { de: '/aepfel/', it: '/it/mele/', lld: '/lld/pom/' },
   speck: { de: '/speck/', it: '/it/speck/', lld: '/lld/spech/' },
+  guests: { de: '/unsichtbare-bevoelkerung/', it: '/it/popolazione-invisibile/', lld: '/lld/popolaziun-nia-vijibla/' },
   land: { de: '/boden-wohnen/', it: '/it/suolo-casa/', lld: '/lld/tera-ciasa/' },
 };
 export const pathOf = (lang: Lang, page: Page = 'hub') =>

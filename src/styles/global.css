@@ -976,3 +976,65 @@ body:not(.moved) .step-nav #next { animation: nudge 2.4s ease-in-out 1.5s infini
   .trend-lines .tline path, .house-art path { transition: none !important; stroke-dashoffset: 0; }
 }
 @media (max-width: 899px) and (max-height: 760px) { .wage-notes { grid-template-columns: repeat(30, 1fr); gap: 2px 1px; } .wage-rows { gap: 4px; } }
+
+/* =====================================================================
+   Invisible population: residents and guests as people, seasons, index lines, prices
+   ===================================================================== */
+:root {
+  --person-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 24'%3E%3Ccircle cx='8' cy='4.6' r='4'/%3E%3Cpath d='M1 24v-8.5A6 6 0 0 1 7 9.5h2a6 6 0 0 1 6 6V24Z'/%3E%3C/svg%3E");
+}
+body[data-page='guests'] .map-wrap:not(.show-year) .year-badge { display: none; }
+.segmented.three { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 520px) { .segmented.three span { font-size: .75rem; padding: 6px 4px; } }
+
+.crowd { display: grid; gap: 10px; width: min(100%, calc((100cqh - 8rem) * 1.8), 560px); margin: 0 auto; }
+.crowd-grid { display: grid; grid-template-columns: repeat(var(--cols), 1fr); gap: clamp(3px, 1cqw, 8px) clamp(4px, 1.6cqw, 12px); }
+.person { display: block; aspect-ratio: 16 / 24; -webkit-mask: var(--person-mask) center / contain no-repeat; mask: var(--person-mask) center / contain no-repeat; transition: opacity .3s, filter .3s; }
+.person.res { background: linear-gradient(to right, var(--accent) calc(var(--f, 1) * 100%), color-mix(in srgb, var(--ink-2) 18%, transparent) 0); }
+.person.guest { background: linear-gradient(to right, var(--warm) calc(var(--f, 1) * 100%), color-mix(in srgb, var(--ink-2) 18%, transparent) 0); }
+.stage[data-step='plus'] .crowd-grid .person.res { opacity: .28; }
+.crowd.reading .person:not(.is-read) { opacity: .4; }
+.crowd-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; font-size: .8125rem; color: var(--ink-2); }
+.crowd-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.crowd-legend .person { width: 10px; }
+.crowd-legend b { font: 700 1.25rem/1 var(--font-display); }
+.crowd-legend .res b { color: var(--accent); }
+.crowd-legend .guest b { color: var(--warm); }
+@media (prefers-reduced-motion: no-preference) {
+  .layer.enter .crowd-grid .person { animation: person-in .35s cubic-bezier(.3, 1.5, .5, 1) calc(var(--j) * 14ms) backwards; }
+  .layer.enter .crowd-grid .person.guest { animation-delay: calc(400ms + var(--j) * 22ms); }
+  @keyframes person-in { from { opacity: 0; transform: translateY(-8px) scale(.6); } }
+}
+
+.months .vbar { fill: color-mix(in srgb, var(--warm) 60%, var(--surface)); }
+.months .vbar.max { fill: var(--warm); }
+.months .vbar.min { fill: var(--sealed); }
+
+.history .hline path { fill: none; stroke: var(--c); stroke-width: 2.8; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.layer.enter .history .hline path { stroke-dashoffset: 0; transition: stroke-dashoffset 1.6s ease; }
+.history .hline.guests { --c: var(--warm); }
+.history .hline.residents { --c: var(--accent); }
+.history .hline text { font-size: 12.5px; font-weight: 700; fill: var(--c); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+
+.scatter .dot { fill: color-mix(in srgb, var(--ink-2) 45%, transparent); stroke: var(--surface); stroke-width: 1; transition: opacity .15s; }
+.scatter .dot.low { fill: var(--accent); }
+.scatter .dot.top { fill: var(--warm); }
+.scatter .dot.is-read { stroke: var(--ink); stroke-width: 2.5; }
+.scatter.reading .dot:not(.is-read) { opacity: .45; }
+.scatter .dot-label { font-size: 12px; font-weight: 650; fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+.land-key i.dot-key { width: 10px; height: 10px; border-radius: 50%; margin-left: 8px; }
+.land-key i.dot-key.top { background: var(--warm); }
+.land-key i.dot-key.low { background: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .layer.enter .scatter .dot { animation: editorial-rise .4s ease backwards; animation-delay: calc(var(--i, 0) * 1ms + 200ms); }
+}
+@media (max-width: 899px) {
+  .history .hline text, .scatter .dot-label { font-size: 18px; }
+}
+
+.bed-art { width: min(60%, 260px); height: auto; margin: auto; overflow: visible; }
+.bed-art path { fill: none; stroke: var(--warm); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.bed-art .bed-moon { stroke: var(--accent); }
+.layer.enter .bed-art path { stroke-dashoffset: 0; transition: stroke-dashoffset 1.4s ease; }
+.layer.enter .bed-art .bed-moon { transition-delay: 1s; }
+@media (prefers-reduced-motion: reduce) { .history .hline path, .bed-art path { transition: none !important; stroke-dashoffset: 0; } }

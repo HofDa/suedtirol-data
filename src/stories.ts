@@ -2,6 +2,7 @@
 // from here, so a new story only needs an entry in this list (plus its page and component).
 import { survey } from './butterflies';
 import apples from './data/apples.json';
+import guestData from './data/guests.json';
 import land from './data/land.json';
 import tourism from './data/tourism.json';
 import * as speck from './speck-data';
@@ -123,8 +124,34 @@ export function landStory(lang: Lang): Story {
   };
 }
 
+export function guestsStory(lang: Lang): Story {
+  const t = translator(lang);
+  const number = new Intl.NumberFormat(localeOf(lang));
+  const whole = new Intl.NumberFormat(localeOf(lang), { maximumFractionDigits: 0 });
+  const residents = guestData.population.values.at(-1)!;
+  const { latest } = guestData;
+  const present = residents + Math.round(latest.nights / latest.days);
+  const months = guestData.monthly.nights.at(-1)!;
+  const mYear = guestData.monthly.years.at(-1)!;
+  const avg = months.reduce((a, b) => a + b, 0) / 365;
+  const month = new Intl.DateTimeFormat(localeOf(lang), { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, latest.month - 1, 1)));
+  return {
+    page: 'guests',
+    topic: t('Unsichtbare Bevölkerung', 'Popolazione invisibile', 'Popolaziun nia vijibla'),
+    question: t('Wie viele Menschen sind wirklich in Südtirol?', 'Quante persone ci sono davvero in Alto Adige?', 'Cotan de porsones él dassënn te Südtirol?'),
+    period: `1950–${latest.year}`,
+    source: 'ASTAT',
+    facts: [
+      { value: number.format(present), label: t(`Menschen pro Nacht im ${month} ${latest.year}, mit Gästen`, `persone per notte ad ${month} ${latest.year}, ospiti compresi`, `porsones por nöt d’${month} ${latest.year}, cun i ghesć`) },
+      { value: whole.format((avg / residents) * 100), label: t(`Gäste je 100 Einwohner im Schnitt ${mYear}`, `ospiti ogni 100 residenti in media nel ${mYear}`, `ghesć vigni 100 abitanc en media tl ${mYear}`) },
+    ],
+    // Guests present per night, month by month.
+    preview: { kind: 'bars', values: months.map((n, m) => n / new Date(Date.UTC(mYear, m + 1, 0)).getUTCDate()) },
+  };
+}
+
 /** All stories in reading order. */
-export const storiesFor = (lang: Lang): Story[] => [tourismStory(lang), applesStory(lang), speckStory(lang), landStory(lang), butterflyStory(lang)];
+export const storiesFor = (lang: Lang): Story[] => [tourismStory(lang), applesStory(lang), speckStory(lang), landStory(lang), guestsStory(lang), butterflyStory(lang)];
 
 /** The story to suggest after `page`; wraps around to the first. */
 export function nextStory(lang: Lang, page: Story['page']) {

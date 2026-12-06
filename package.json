@@ -11,7 +11,8 @@
     "import": "node scripts/import.mjs",
     "import:apples": "node scripts/import-apples.mjs",
     "import:speck": "node scripts/import-speck.mjs",
-    "import:land": "node scripts/import-land.mjs"
+    "import:land": "node scripts/import-land.mjs",
+    "import:guests": "node scripts/import-guests.mjs"
   },
   "keywords": [],
   "author": "",

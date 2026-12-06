@@ -8,6 +8,7 @@ Datengeschichten über Südtirol aus offenen Daten, auf Deutsch, Italienisch und
 | Tourismus 1950–2025 | `/tourismus/` | `/it/turismo/` | `/lld/turism/` |
 | Äpfel 2006–2025 | `/aepfel/` | `/it/mele/` | `/lld/pom/` |
 | Boden & Wohnen 2006–2025 | `/boden-wohnen/` | `/it/suolo-casa/` | `/lld/tera-ciasa/` |
+| Unsichtbare Bevölkerung 1950–2026 | `/unsichtbare-bevoelkerung/` | `/it/popolazione-invisibile/` | `/lld/popolaziun-nia-vijibla/` |
 
 ```sh
 npm ci
@@ -22,6 +23,7 @@ npm run build
 - `src/data/apple-reports.json` enthält Werte aus PDF-Berichten: Sortenflächen 2009–2024 (Agrar- und Forstbericht, Tätigkeitsberichte des Apfelkonsortiums; 2020 aus dem Tätigkeitsbericht 2020/21), Auszahlungspreise des Raiffeisenverbands je Sorte für die Ernten 2008–2019 und 2022–2024, Betriebe im g.g.A.-Kontrollsystem, den Vermarktungsanteil der Genossenschaften und Exporte in Drittländer 2020–2024. Preise, Betriebe und Exporte sind von Hand aus den Tabellen übertragen; Abweichungen in den Quellen stehen im Feld `note`. Die Sortenflächen bis 2019 und ab 2022 erzeugt `scripts/parse-varieties.py`; das Skript nennt die Quell-PDFs und prüft jedes Jahr gegen die Gesamtfläche der Tabelle.
 
 - `npm run import:land` erzeugt `src/data/land.json` aus vier Quellen: ISPRA/SNPA „Consumo di suolo“ 2026 (versiegelter Boden je Gemeinde 2006–2025, CC BY 4.0), ASTAT „Bautätigkeit und Immobilienmarkt 2024“ (astat data 01/2026, Marktwerte je Gemeinde und Halbjahresreihe 2003–2024, Quelle Agenzia del Territorio), ASTAT „Entlohnungen in der Privatwirtschaft 2024“ (astat data 10/2026, Quelle INPS) und die Einwohner je Gemeinde am 31.12.2025 aus astat info 28/2026 (PDF, braucht `pdftotext` aus poppler). Lokale Dateien in dieser Reihenfolge sind möglich: `node scripts/import-land.mjs ispra.xlsx immo.xlsx wages.xlsx population.pdf`.
+- `npm run import:guests` erzeugt `src/data/guests.json`: Übernachtungen je Monat 1959–2025 (ASTAT, Zeitreihe zum Tourismus, astat data 06/2026, Tab. 4), Wohnbevölkerung 1970–2024 und Gemeindeflächen (ASTAT, Demografische Daten 2024, astat data 02/2026) sowie den letzten Monat aus der ASTAT-Meldung „Tourismus - August 2026“ (Codename im Skript anpassen, sobald ein neuerer Monat erscheint). Braucht vorher `npm run import` und `npm run import:land`.
 
 ## Aufbau
 

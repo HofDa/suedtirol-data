@@ -1,0 +1,314 @@
+---
+import guests from '../data/guests.json';
+import land from '../data/land.json';
+import tourism from '../data/tourism.json';
+import { localeOf, nameOf, translator, type Lang } from '../i18n';
+import MunicipalMap from './MunicipalMap.astro';
+import StoryPage, { type Step } from './StoryPage.astro';
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const t = translator(lang);
+const locale = localeOf(lang);
+const number = new Intl.NumberFormat(locale);
+const whole = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
+const decimal = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+const oneDecimal = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+type Place = (typeof land.places)[keyof typeof land.places];
+const places = land.places as Record<string, Place>;
+const nights = tourism.places as Record<string, { nights: (number | null)[] }>;
+const area = guests.area as Record<string, number>;
+const ids = Object.keys(places);
+const name = (id: string) => nameOf(places[id], id, lang);
+const people = (v: number) => number.format(Math.round(v));
+const median = (values: number[]) => { const s = [...values].sort((a, b) => a - b); const m = s.length / 2; return s.length % 2 ? s[Math.floor(m)] : (s[m - 1] + s[m]) / 2; };
+
+/* ---------- The latest month: residents + guests present on an average night ---------- */
+const residents = guests.population.values.at(-1)!;
+const residentsYear = guests.population.years.at(-1)!;
+const { latest } = guests;
+const monthName = (m: number) => new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, m - 1, 1)));
+const latestLabel = `${monthName(latest.month)} ${latest.year}`;
+const latestGuests = Math.round(latest.nights / latest.days);
+const present = residents + latestGuests;
+const plus = (latestGuests / residents) * 100;
+const bozenResidents = places['021008'].population;
+const PER_ICON = 10000;
+const icons = (count: number) => Array.from({ length: Math.ceil(count / PER_ICON) }, (_, j) => Math.min(1, count / PER_ICON - j));
+
+/* ---------- Seasons: the last complete year ---------- */
+const mYear = guests.monthly.years.at(-1)!;
+const mNights = guests.monthly.nights.at(-1)!;
+const daysIn = (m: number) => new Date(Date.UTC(mYear, m + 1, 0)).getUTCDate();
+const months = mNights.map((n, m) => ({ m, label: new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, m, 1))).replace('.', ''), guests: n / daysIn(m) }));
+const peakMonth = months.reduce((a, b) => (b.guests > a.guests ? b : a));
+const lowMonth = months.reduce((a, b) => (b.guests < a.guests ? b : a));
+const yearNights = mNights.reduce((a, b) => a + b, 0);
+const daysInYear = (y: number) => (y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0) ? 366 : 365);
+const avgGuests = yearNights / daysInYear(mYear);
+const residentsAt = (year: number) => guests.population.values[guests.population.years.indexOf(year)];
+const perHundred = (g: number, year = mYear) => (g / residentsAt(year)) * 100;
+
+/* ---------- 1970 onwards: residents and guests per night, indexed ---------- */
+const hYears = guests.population.years.filter((y) => tourism.years.includes(y));
+const guestsAt = (year: number) => tourism.provincial[tourism.years.indexOf(year)]! / daysInYear(year);
+const h0 = hYears[0];
+const history = hYears.map((year) => ({ year, residents: residentsAt(year), guests: guestsAt(year), ri: (residentsAt(year) / residentsAt(h0)) * 100, gi: (guestsAt(year) / guestsAt(h0)) * 100 }));
+const hLast = history.at(-1)!;
+
+/* ---------- Municipalities (annual average of the last year) ---------- */
+const nYear = tourism.years.at(-1)!;
+const guestsOf = (id: string, year = nYear) => { const n = nights[id].nights[tourism.years.indexOf(year)]; return n == null ? null : n / daysInYear(year); };
+const ratio = (id: string) => guestsOf(id)! / places[id].population;
+const perHa = (id: string) => guestsOf(id)! / places[id].soil.consumed;
+const byRatio = [...ids].sort((a, b) => ratio(b) - ratio(a));
+const moreGuests = byRatio.filter((id) => ratio(id) > 1);
+const byPerHa = [...ids].sort((a, b) => perHa(b) - perHa(a));
+const provincePerHa = avgGuests / land.soil.province.consumed;
+const density = (id: string, year: number) => { const g = guestsOf(id, year); return g == null ? null : g / area[id]; };
+const dense = (year: number) => ids.filter((id) => (density(id, year) ?? 0) >= 10).length;
+const firstYear = tourism.years[0];
+
+/* ---------- Prices against tourism intensity ---------- */
+const price = (id: string) => places[id].value.central[1];
+const quarter = Math.round(ids.length / 4);
+const ascending = [...byRatio].reverse();
+const lowPrice = median(ascending.slice(0, quarter).map(price));
+const highPrice = median(byRatio.slice(0, quarter).map(price));
+const premium = (highPrice / lowPrice - 1) * 100;
+
+/* ---------- Chart geometry ---------- */
+const W = 640, H = 400, L = 64, R = 624, T = 40, B = 352;
+const crowdCols = 15;
+// Months: bars of guests per night.
+const mMax = 220000;
+const mband = (R - L) / 12;
+const mx = (m: number) => L + m * mband + mband * 0.15;
+const mw = mband * 0.7;
+const my = (v: number) => B - (v / mMax) * (B - T);
+// History: index lines.
+const iMax = 400;
+const hx = (year: number) => L + ((year - h0) / (hLast.year - h0)) * (R - L);
+const hy = (v: number) => B - (v / iMax) * (B - T);
+const hPath = (key: 'ri' | 'gi') => history.map((p, i) => `${i ? 'L' : 'M'}${hx(p.year).toFixed(1)},${hy(p[key]).toFixed(1)}`).join('');
+const hStep = hx(h0 + 1) - hx(h0);
+// Scatter: guests per resident (log) against apartment price.
+const lx = (v: number) => Math.log10(Math.max(v, 0.005));
+const sxMin = lx(0.005), sxMax = lx(3);
+const sx = (v: number) => L + ((lx(v) - sxMin) / (sxMax - sxMin)) * (R - L);
+const pMax = 13000;
+const sy = (v: number) => B - (v / pMax) * (B - T);
+const labelled = new Set(['021008', '021026', '021088', '021051']);
+
+/* ---------- The story ---------- */
+const steps: Step[] = [
+  { id: 'start', layer: 'crowd', kicker: latestLabel, big: people(present),
+    text: t(`Menschen waren im ${latestLabel} in einer durchschnittlichen Nacht in Südtirol: ${people(residents)} Einwohnerinnen und Einwohner und rund ${people(latestGuests)} Übernachtungsgäste.`,
+      `persone erano presenti in Alto Adige in una notte media di ${latestLabel}: ${people(residents)} residenti e circa ${people(latestGuests)} ospiti pernottanti.`,
+      `porsones ê en media vigni nöt de ${latestLabel} te Südtirol: ${people(residents)} abitanc y n valgönes ${people(latestGuests)} ghesć che pernotëia.`) },
+  { id: 'plus', layer: 'crowd', kicker: t('Die unsichtbare Stadt', 'La città invisibile', 'La cité nia vijibla'), big: `+${oneDecimal.format(plus)} %`, tone: 'warm',
+    text: t(`So viel größer ist Südtirol im Hochsommer rechnerisch. Die Gäste allein sind ${decimal.format(latestGuests / bozenResidents)}-mal so viele Menschen, wie ${name('021008')} Einwohner hat.`,
+      `Di tanto cresce l’Alto Adige in piena estate, per calcolo. I soli ospiti sono ${decimal.format(latestGuests / bozenResidents)} volte gli abitanti di ${name('021008')}.`,
+      `De tan crësc Südtirol d’isté, aldò dl cunt. Ma i ghesć é ${decimal.format(latestGuests / bozenResidents)} iades tan de porsones co i abitanc de ${name('021008')}.`) },
+  { id: 'season', layer: 'months', kicker: t(`Jahresverlauf ${mYear}`, `Nel corso del ${mYear}`, `Tl ann ${mYear}`), big: `× ${decimal.format(peakMonth.guests / lowMonth.guests)}`,
+    text: t(`So viel mehr Gäste übernachten im ${monthName(peakMonth.m + 1)} als im ${monthName(lowMonth.m + 1)}: ${people(peakMonth.guests)} pro Nacht gegenüber ${people(lowMonth.guests)}.`,
+      `Tanti ospiti in più pernottano ad ${monthName(peakMonth.m + 1)} rispetto a ${monthName(lowMonth.m + 1)}: ${people(peakMonth.guests)} a notte contro ${people(lowMonth.guests)}.`,
+      `Tan de plü ghesć pernotëia d’${monthName(peakMonth.m + 1)} co de ${monthName(lowMonth.m + 1)}: ${people(peakMonth.guests)} vigni nöt cuntra ${people(lowMonth.guests)}.`) },
+  { id: 'average', layer: 'months', kicker: t('Im Jahresschnitt', 'In media annua', 'En media al ann'), big: t(`${whole.format(perHundred(avgGuests))} Gäste`, `${whole.format(perHundred(avgGuests))} ospiti`, `${whole.format(perHundred(avgGuests))} ghesć`),
+    text: t(`kommen ${mYear} auf 100 Einwohner, jede Nacht im Schnitt ${people(avgGuests)} Menschen. Das sind mehr, als ${name('021008')} Einwohner hat.`,
+      `ogni 100 abitanti nel ${mYear}: in media ${people(avgGuests)} persone ogni notte, più degli abitanti di ${name('021008')}.`,
+      `vigni 100 abitanc tl ${mYear}: en media ${people(avgGuests)} porsones vigni nöt, deplü co i abitanc de ${name('021008')}.`) },
+  { id: 'history', layer: 'history', kicker: t(`Seit ${h0}`, `Dal ${h0}`, `Dal ${h0}`), big: `× ${decimal.format(hLast.gi / 100)}`,
+    text: t(`so viele Gäste pro Nacht wie ${h0}. Die Wohnbevölkerung wuchs im selben Zeitraum um ${whole.format(hLast.ri - 100)} %. Der Einbruch 2020 und 2021: Covid-19.`,
+      `gli ospiti per notte rispetto al ${h0}. Nello stesso periodo la popolazione residente è cresciuta del ${whole.format(hLast.ri - 100)}%. Il crollo del 2020 e 2021: il Covid-19.`,
+      `i ghesć por nöt dal ${h0} incà. La popolaziun é tl medem tëmp cresciüda dl ${whole.format(hLast.ri - 100)} %. Le tomé dl 2020 y 2021: le Covid-19.`) },
+  { id: 'more', layer: 'map', kicker: t('Mehr Gäste als Einheimische', 'Più ospiti che residenti', 'Plü ghesć co abitanc'), big: t(`${moreGuests.length} Gemeinden`, `${moreGuests.length} comuni`, `${moreGuests.length} comuns`),
+    text: t(`haben ${nYear} im Jahresschnitt mehr Übernachtungsgäste als Einwohner, allen voran ${name(byRatio[0])} mit ${decimal.format(ratio(byRatio[0]))} Gästen je Einwohner. In der Hochsaison liegt der Wert noch höher; Monatszahlen je Gemeinde veröffentlicht ASTAT nicht.`,
+      `hanno nel ${nYear} in media annua più ospiti che abitanti, in testa ${name(byRatio[0])} con ${decimal.format(ratio(byRatio[0]))} ospiti per residente. In alta stagione il valore è ancora più alto; ASTAT non pubblica dati mensili per comune.`,
+      `à tl ${nYear} en media plü ghesć co abitanc, dant a duc ${name(byRatio[0])} cun ${decimal.format(ratio(byRatio[0]))} ghesć por abitant. Tla sajun alta él ćiamó deplü; dac por mëns y comun ne publichëia l’ASTAT nia.`),
+    attrs: { 'data-measure': 'ratio', 'data-focus': moreGuests.join(' ') } },
+  { id: 'pressure', layer: 'map', kicker: t('Druck auf den Boden', 'Pressione sul territorio', 'Pressiun sön la tera'), big: oneDecimal.format(perHa(byPerHa[0])), tone: 'warm',
+    text: t(`Übernachtungsgäste kommen in ${name(byPerHa[0])} auf jeden Hektar verbauter Fläche, in ${name(byPerHa[1])} ${oneDecimal.format(perHa(byPerHa[1]))}. Im Landesschnitt sind es ${oneDecimal.format(provincePerHa)}.`,
+      `ospiti per ogni ettaro di suolo consumato a ${name(byPerHa[0])}, ${oneDecimal.format(perHa(byPerHa[1]))} a ${name(byPerHa[1])}. La media provinciale è ${oneDecimal.format(provincePerHa)}.`,
+      `ghesć vëgn a ${name(byPerHa[0])} sön vigni ettar de tera fabricada, a ${name(byPerHa[1])} ${oneDecimal.format(perHa(byPerHa[1]))}. La media provinziala é ${oneDecimal.format(provincePerHa)}.`),
+    attrs: { 'data-measure': 'perha', 'data-focus': byPerHa.slice(0, 10).join(' ') } },
+  { id: 'spread', layer: 'map', kicker: `${firstYear}–${nYear}`, big: `${dense(firstYear)} → ${dense(nYear)}`,
+    text: t(`Gemeinden mit mindestens 10 Gästen pro Nacht und Quadratkilometer, ${firstYear} und heute. Der Tourismus hat sich von wenigen Orten über fast das ganze Land ausgebreitet.`,
+      `comuni con almeno 10 ospiti per notte e chilometro quadrato, nel ${firstYear} e oggi. Il turismo si è esteso da pochi luoghi a quasi tutto il territorio.`,
+      `comuns cun almanco 10 ghesć por nöt y chilometer cuadrat, tl ${firstYear} y al dí d’ancö. Le turism s’à slariá da püch paisc sön scemia döt le teritore.`),
+    attrs: { 'data-measure': 'density', 'data-play': 'true' } },
+  { id: 'prices', layer: 'prices', kicker: t('Gäste und Wohnpreise', 'Ospiti e prezzi delle case', 'Ghesć y pretsc dles ćiases'), big: `+${whole.format(premium)} %`, tone: 'warm',
+    text: t(`teurer sind Wohnungen im Ortskern in dem Viertel der Gemeinden mit den meisten Gästen je Einwohner als in dem mit den wenigsten (Median ${number.format(highPrice)} gegenüber ${number.format(lowPrice)} €/m²). Ein Zusammenhang, aber nicht der einzige: ${name('021008')} ist teuer, fast ohne Gäste.`,
+      `costano di più le case in centro nel quarto di comuni con più ospiti per abitante rispetto al quarto con meno (mediana ${number.format(highPrice)} contro ${number.format(lowPrice)} €/m²). Un legame, ma non l’unico: ${name('021008')} è cara quasi senza ospiti.`,
+      `costa deplü les ćiases tl zënter tl cuart di comuns cun plü ghesć por abitant co tl cuart cun manco (mediana ${number.format(highPrice)} cuntra ${number.format(lowPrice)} €/m²). N lian, mo nia le sol: ${name('021008')} é ciara scemia zënza ghesć.`) },
+  { id: 'end', layer: 'end', kicker: t('Jetzt du', 'Tocca a te', 'Sëgn tö'), big: t('Und deine Gemeinde?', 'E il tuo comune?', 'Y to comun?'),
+    text: t(`Sieh nach, wie viele Gäste auf die Einwohner deiner Gemeinde kommen, und spiel die Karte von ${firstYear} bis ${nYear} ab.`, `Scopri quanti ospiti ci sono per abitante nel tuo comune e fai scorrere la mappa dal ${firstYear} al ${nYear}.`, `Ciara cotan de ghesć che al é por abitant te to comun y fa jí la chêrta dal ${firstYear} al ${nYear}.`) },
+];
+const list = ids.map((id) => [id, name(id)] as const).sort((a, b) => a[1].localeCompare(b[1], lang === 'lld' ? 'de' : lang));
+const resWord = t('Einwohner', 'residenti', 'abitanc');
+const guestWord = t('Gäste', 'ospiti', 'ghesć');
+const perNight = t('pro Nacht', 'per notte', 'por nöt');
+const historyRows = (p: (typeof history)[number]) => JSON.stringify([
+  ['var(--warm)', `${guestWord} ${perNight}`, `${people(p.guests)} (${whole.format(p.gi)})`],
+  ['var(--accent)', resWord, `${people(p.residents)} (${whole.format(p.ri)})`],
+]);
+const decades = [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020];
+const position = (year: number) => (year - firstYear) / (nYear - firstYear);
+---
+<StoryPage
+  lang={lang}
+  page="guests"
+  title={t('Unsichtbare Bevölkerung', 'Popolazione invisibile', 'Popolaziun nia vijibla')}
+  description={t('Eine Datengeschichte darüber, wie viele Menschen mit den Übernachtungsgästen tatsächlich in Südtirol sind.', 'Una storia di dati su quante persone ci sono davvero in Alto Adige contando gli ospiti.', 'Na storia de dac sön cotan de porsones che al é dassënn te Südtirol cun i ghesć.')}
+  steps={steps}
+>
+  <Fragment slot="stage">
+    <div class="layer layer-crowd" aria-hidden="true">
+      <div class="crowd" data-readout="xy">
+        <div class="crowd-grid" style={`--cols:${crowdCols}`}>
+          {icons(residents).map((f, j) => <i class="person res" style={`--j:${j};--f:${f}`} data-tip-label={resWord} data-tip={people(residents)} data-tip-sub={t(`am 31.12.${residentsYear}`, `al 31.12.${residentsYear}`, `ai 31.12.${residentsYear}`)}></i>)}
+          {icons(latestGuests).map((f, j) => <i class="person guest" style={`--j:${j + icons(residents).length};--f:${f}`} data-tip-label={t(`Gäste, ${latestLabel}`, `Ospiti, ${latestLabel}`, `Ghesć, ${latestLabel}`)} data-tip={`${people(latestGuests)} ${perNight}`} data-tip-sub={t(`${number.format(latest.nights)} Übernachtungen ÷ ${latest.days} Tage`, `${number.format(latest.nights)} pernottamenti ÷ ${latest.days} giorni`, `${number.format(latest.nights)} pernotamënc ÷ ${latest.days} dis`)}></i>)}
+        </div>
+        <p class="crowd-legend">
+          <span class="res"><i class="person res"></i><b>{people(residents)}</b> {resWord}</span>
+          <span class="guest"><i class="person guest"></i><b>{people(latestGuests)}</b> {guestWord} {perNight}</span>
+        </p>
+      </div>
+      <p class="land-key">{t(`1 Figur = ${number.format(PER_ICON)} Menschen`, `1 figura = ${number.format(PER_ICON)} persone`, `1 figura = ${number.format(PER_ICON)} porsones`)}</p>
+    </div>
+
+    <div class="layer layer-months" aria-hidden="true">
+      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg months" data-readout="x">
+        {[50000, 100000, 150000, 200000].map((v) => <g class="grid"><line x1={L} x2={R} y1={my(v)} y2={my(v)} /><text class="ylabel" x={L - 8} y={my(v) + 5}>{number.format(v / 1000)}</text></g>)}
+        <line class="baseline" x1={L} x2={R} y1={B} y2={B} />
+        <text class="yunit" x={L - 8} y={T - 16}>{t('Tsd.', 'mila', 'mile')}</text>
+        {months.map((mo) => (
+          <rect class={`vbar ${mo === peakMonth ? 'max' : mo === lowMonth ? 'min' : ''}`} style={`--i:${mo.m}`} x={mx(mo.m)} width={mw} y={my(mo.guests)} height={B - my(mo.guests)} rx="3"
+            data-tip-label={`${monthName(mo.m + 1)} ${mYear}`} data-tip={`${people(mo.guests)} ${guestWord} ${perNight}`} data-tip-sub={t(`${decimal.format(perHundred(mo.guests))} je 100 Einwohner · ${number.format(mNights[mo.m])} Übernachtungen`, `${decimal.format(perHundred(mo.guests))} ogni 100 residenti · ${number.format(mNights[mo.m])} pernottamenti`, `${decimal.format(perHundred(mo.guests))} vigni 100 abitanc · ${number.format(mNights[mo.m])} pernotamënc`)} />
+        ))}
+        {months.map((mo) => <text class="xlabel" x={mx(mo.m) + mw / 2} y={B + 22}>{mo.label}</text>)}
+        <g class="anno" data-on="season">
+          <text x={mx(peakMonth.m) + mw / 2} y={my(peakMonth.guests) - 10} text-anchor="middle">{people(peakMonth.guests)}</text>
+          <text class="warm-text" x={mx(lowMonth.m) + mw / 2} y={my(lowMonth.guests) - 10} text-anchor="middle">{people(lowMonth.guests)}</text>
+        </g>
+        <g class="anno" data-on="average">
+          <line class="avg" x1={L} x2={R} y1={my(avgGuests)} y2={my(avgGuests)} />
+          <text x={L + 4} y={my(avgGuests) - 8}>⌀ {people(avgGuests)}</text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="layer layer-history" aria-hidden="true">
+      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg history" data-readout="x">
+        {[100, 200, 300, 400].map((v) => <g class="grid"><line x1={L} x2={R} y1={hy(v)} y2={hy(v)} /><text class="ylabel" x={L - 8} y={hy(v) + 5}>{v}</text></g>)}
+        <line class="baseline" x1={L} x2={R} y1={B} y2={B} />
+        <text class="yunit" x={L - 8} y={T - 16}>Index</text>
+        {[h0, 1980, 1990, 2000, 2010, hLast.year].map((year) => <text class="xlabel" x={hx(year)} y={B + 22} text-anchor={year === h0 ? 'start' : year === hLast.year ? 'end' : 'middle'}>{year}</text>)}
+        {history.map((p) => (
+          <g class="hit-col" data-tip-label={String(p.year)} data-tip-rows={historyRows(p)} data-tip-sub={t(`Index ${h0} = 100 in Klammern`, `indice ${h0} = 100 tra parentesi`, `indesc ${h0} = 100 tra parantesa`)}>
+            <rect x={hx(p.year) - hStep / 2} y={T} width={hStep} height={B - T} />
+          </g>
+        ))}
+        <g class="hline guests"><path d={hPath('gi')} pathLength="1" /><text x={hx(hLast.year) - 4} y={hy(hLast.gi) - 12} text-anchor="end">{guestWord} {perNight} {whole.format(hLast.gi)}</text></g>
+        <g class="hline residents"><path d={hPath('ri')} pathLength="1" /><text x={hx(hLast.year) - 4} y={hy(hLast.ri) - 12} text-anchor="end">{resWord} {whole.format(hLast.ri)}</text></g>
+      </svg>
+    </div>
+
+    <div class="layer layer-map" id="story-map-slot">
+      <MunicipalMap label={t('Karte der Südtiroler Gemeinden', 'Mappa dei comuni dell’Alto Adige', 'Chêrta di comuns de Südtirol')} badge={nYear} />
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <div class="layer layer-prices" aria-hidden="true">
+      <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg scatter" data-readout="xy">
+        {[3000, 6000, 9000, 12000].map((v) => <g class="grid"><line x1={L} x2={R} y1={sy(v)} y2={sy(v)} /><text class="ylabel" x={L - 8} y={sy(v) + 5}>{number.format(v)}</text></g>)}
+        <line class="baseline" x1={L} x2={R} y1={B} y2={B} />
+        <text class="yunit" x={L - 8} y={T - 16}>€/m²</text>
+        {[0.01, 0.1, 1].map((v) => <g class="grid"><line x1={sx(v)} x2={sx(v)} y1={T} y2={B} /><text class="xlabel" x={sx(v)} y={B + 22} text-anchor="middle">{new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(v)}</text></g>)}
+        <text class="xlabel" x={R} y={B + 44} text-anchor="end">{t(`Gäste pro Nacht je Einwohner, ${nYear} (log.)`, `ospiti per notte per residente, ${nYear} (log.)`, `ghesć por nöt y abitant, ${nYear} (log.)`)}</text>
+        {ascending.map((id) => (
+          <circle class:list={['dot', { top: byRatio.indexOf(id) < quarter, low: ascending.indexOf(id) < quarter, more: ratio(id) > 1 }]} cx={sx(ratio(id))} cy={sy(price(id))} r="5"
+            data-tip-label={name(id)} data-tip={`${number.format(price(id))} €/m²`} data-tip-sub={t(`${decimal.format(ratio(id) * 100)} Gäste je 100 Einwohner`, `${decimal.format(ratio(id) * 100)} ospiti ogni 100 residenti`, `${decimal.format(ratio(id) * 100)} ghesć vigni 100 abitanc`)} />
+        ))}
+        {[...labelled].map((id) => <text class="dot-label" x={sx(ratio(id)) + (ratio(id) > 1 ? -9 : 9)} y={sy(price(id)) + 4} text-anchor={ratio(id) > 1 ? 'end' : 'start'}>{name(id)}</text>)}
+      </svg>
+      <p class="land-key"><i class="dot-key top"></i>{t('Viertel mit den meisten Gästen', 'quarto con più ospiti', 'cuart cun plü ghesć')} <i class="dot-key low"></i>{t('mit den wenigsten', 'con meno ospiti', 'cun manco')}</p>
+    </div>
+
+    <div class="layer layer-end" aria-hidden="true">
+      <svg viewBox="0 0 200 200" class="bed-art">
+        <path class="bed-frame" d="M24 150V70m0 54h152v26m-152-26V96h44a12 12 0 0 1 12 12v16" pathLength="1" />
+        <path class="bed-moon" d="M150 40a22 22 0 1 0 18 34 18 18 0 1 1-18-34Z" pathLength="1" />
+      </svg>
+    </div>
+  </Fragment>
+
+  <Fragment slot="explore">
+    <div class="explore-grid">
+      <div class="explore-main">
+        <div class="explore-controls">
+          <div class="select-row">
+            <label class="sr-only" for="municipality">{t('Gemeinde', 'Comune', 'Comun')}</label>
+            <select id="municipality">
+              <option value="">{t('Südtirol insgesamt', 'Totale Alto Adige', 'Döt Südtirol')}</option>
+              {list.map(([id, label]) => <option value={id}>{label}</option>)}
+            </select>
+            <button id="reset" class="ghost" type="button" hidden aria-label={t('Auswahl zurücksetzen', 'Annulla selezione', 'Anulé la scelta')}>×</button>
+          </div>
+          <div class="segmented three" role="radiogroup" aria-label={t('Darstellung', 'Visualizzazione', 'Rapresentaziun')}>
+            <label><input type="radio" name="measure" value="ratio" checked /><span>{t('je Einwohner', 'per residente', 'por abitant')}</span></label>
+            <label><input type="radio" name="measure" value="perha" /><span>{t('je ha verbaut', 'per ha consumato', 'por ha fabriché')}</span></label>
+            <label><input type="radio" name="measure" value="density" /><span>{t('je km², Zeitreise', 'per km², nel tempo', 'por km², tl tëmp')}</span></label>
+          </div>
+        </div>
+        <div class="explore-map" id="explore-map-slot"></div>
+        <div class="timeline" id="timeline" hidden>
+          <button id="play" class="play" type="button" aria-pressed="false" aria-label={t('Abspielen', 'Riproduci', 'Avia')}>
+            <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>
+            <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z" /></svg>
+          </button>
+          <div class="slider">
+            <label class="sr-only" for="year">{t('Jahr', 'Anno', 'Ann')}</label>
+            <input type="range" id="year" min={firstYear} max={nYear} value={nYear} style="--p:1" />
+            <div class="ticks" aria-hidden="true">{decades.map((year) => <span style={`--x:${position(year)}`}>{year}</span>)}</div>
+          </div>
+        </div>
+      </div>
+      <div class="detail">
+        <div class="detail-summary" aria-live="polite">
+          <p id="detail-name" class="muted">{t('Südtirol insgesamt', 'Totale Alto Adige', 'Döt Südtirol')}</p>
+          <strong id="detail-guests">{people(avgGuests)}</strong>
+          <p class="muted small-label">{t(`Gäste pro Nacht, Jahresschnitt ${nYear}`, `ospiti per notte, media ${nYear}`, `ghesć por nöt, media ${nYear}`)}</p>
+          <div class="chips"><span id="detail-ratio" class="chip"></span><span id="detail-rank" class="chip neutral"></span></div>
+        </div>
+        <dl class="facts-list">
+          <div><dt>{t(`Einwohner 31.12.${residentsYear}`, `Abitanti al 31.12.${residentsYear}`, `Abitanc ai 31.12.${residentsYear}`)}</dt><dd id="detail-pop"></dd></div>
+          <div><dt>{t(`Übernachtungen ${nYear}`, `Pernottamenti ${nYear}`, `Pernotamënc ${nYear}`)}</dt><dd id="detail-nights"></dd></div>
+          <div><dt>{t('Gäste je ha verbauter Fläche', 'Ospiti per ha di suolo consumato', 'Ghesć por ha de tera fabricada')}</dt><dd id="detail-perha"></dd></div>
+          <div><dt id="detail-density-label">{t('Gäste je km²', 'Ospiti per km²', 'Ghesć por km²')}</dt><dd id="detail-density"></dd></div>
+          <div><dt>{t(`Wohnung Ortskern, bis`, `Casa in centro, fino a`, `Ćiasa tl zënter, enfin a`)}</dt><dd id="detail-price"></dd></div>
+        </dl>
+        <a id="download" class="link-button" download="gaeste-gemeinden.csv">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16" /></svg>
+          {t('Gemeindedaten als CSV', 'Dati comunali in CSV', 'Dac di comuns sciöche CSV')}
+        </a>
+        <details class="sources">
+          <summary>{t('Quellen und Methode', 'Fonti e metodo', 'Fontanes y metoda')}</summary>
+          <p>{t(
+            `Gäste pro Nacht = Übernachtungen ÷ Tage des Zeitraums: die Zahl der Übernachtungsgäste, die in einer durchschnittlichen Nacht anwesend sind. Nicht enthalten sind Tagesgäste, Pendler, Saisonarbeitskräfte ohne Wohnsitz und Einheimische, die verreist sind; Übernachtungen in nicht gemeldeten Unterkünften fehlen ebenso. Übernachtungen: ASTAT, Zeitreihe zum Tourismus (astat data 06/2026, Monate ${guests.monthly.years[0]}–${mYear}, Gemeinden ${firstYear}–${nYear}); ${latestLabel}: vorläufige ASTAT-Monatsmeldung. Einwohner: ASTAT, Demografische Daten 2024 (31.12., ${h0}–2024) und astat info 28/2026 (31.12.${residentsYear}); die Werte für ${latestLabel} und das Jahr ${nYear} verwenden den Stand vom 31.12.${residentsYear}. Gemeindefläche: ASTAT, Demografische Daten 2024. Verbaute Fläche: ISPRA/SNPA, Consumo di suolo 2026 (${land.soil.year}); ASTAT veröffentlicht das Dauersiedlungsgebiet nur je Bezirk, deshalb dient die verbaute Fläche als Maß für den besiedelten Raum. Wohnungspreise: ASTAT, oberer Marktwert im Ortskern ${land.prices.year}. Fehlende Gemeindewerte einzelner Jahre (ASTAT-Geheimhaltung oder Lücken) bleiben grau.`,
+            `Ospiti per notte = pernottamenti ÷ giorni del periodo: il numero di ospiti presenti in una notte media. Non sono compresi escursionisti giornalieri, pendolari, stagionali senza residenza e residenti in viaggio; mancano anche i pernottamenti in alloggi non registrati. Pernottamenti: ASTAT, serie storica sul turismo (astat data 06/2026, mesi ${guests.monthly.years[0]}–${mYear}, comuni ${firstYear}–${nYear}); ${latestLabel}: dato mensile provvisorio ASTAT. Abitanti: ASTAT, Dati demografici 2024 (31.12., ${h0}–2024) e astat info 28/2026 (31.12.${residentsYear}); per ${latestLabel} e per il ${nYear} si usa la popolazione al 31.12.${residentsYear}. Superficie comunale: ASTAT, Dati demografici 2024. Suolo consumato: ISPRA/SNPA, Consumo di suolo 2026 (${land.soil.year}); ASTAT pubblica il territorio insediativo solo per comprensorio, perciò il suolo consumato serve da misura dello spazio abitato. Prezzi delle case: ASTAT, valore massimo in centro ${land.prices.year}. I valori comunali mancanti di singoli anni restano grigi.`,
+            `Ghesć por nöt = pernotamënc ÷ dis dl tëmp: le numer de ghesć che é presënc te na nöt mesana. Ne vëgn nia cuntá i ghesć d’na dé, i pendolars, i laurants dla sajun zënza residënza y i abitanc che é demez; i pernotamënc te alorgiamënc nia anunziá mancia ince. Pernotamënc: ASTAT, seria storica sön le turism (astat data 06/2026, mëisc ${guests.monthly.years[0]}–${mYear}, comuns ${firstYear}–${nYear}); ${latestLabel}: dat dl mëns provisori dl ASTAT. Abitanc: ASTAT, Dac demografics 2024 (31.12., ${h0}–2024) y astat info 28/2026 (31.12.${residentsYear}); por ${latestLabel} y le ${nYear} vëgnel adoré la popolaziun ai 31.12.${residentsYear}. Superfice di comuns: ASTAT, Dac demografics 2024. Tera fabricada: ISPRA/SNPA, Consumo di suolo 2026 (${land.soil.year}); l’ASTAT publichëia le teritore da abité ma por comunité comprensoriala, porchël vëgn la tera fabricada adorada sciöche mosöra. Pretsc dles ćiases: ASTAT, valur plü alt tl zënter ${land.prices.year}. I valurs che mancia por n ann resta grisc.`,
+          )}</p>
+          <ul>
+            <li><a href="https://astat.provinz.bz.it/">ASTAT · {t('Tourismus, Bevölkerung', 'Turismo, popolazione', 'Turism, popolaziun')}</a></li>
+            <li><a href="https://www.snpambiente.it/temi/suolo/consumo-di-suolo/">ISPRA/SNPA · Consumo di suolo 2026</a></li>
+          </ul>
+        </details>
+      </div>
+    </div>
+  </Fragment>
+</StoryPage>
+
+<script>
+  import '../guests';
+</script>
