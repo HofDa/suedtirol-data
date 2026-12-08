@@ -1,9 +1,13 @@
-import { createSoundtrack } from './soundtrack';
+import { enhanceExplore } from './explore-ui';
+import { createFitter } from './fit';
 import { createReadout } from './readout';
-import { celebrate, flag, initMenus, readProgress, reducedMotion, saveProgress, toast } from './ui';
-// Shared story engine: step navigation (buttons, taps, swipes that follow the finger, keys),
-// progress (also remembered per browser for resuming), count-up headline numbers, the
-// story/explore views and deep links (#<step-id>, #<exploreKey>[-<param>]).
+import { createSoundtrack } from './soundtrack';
+import { buzz, celebrate, flag, initMenus, initTheme, readProgress, reducedMotion, ripple, saveProgress, toast } from './ui';
+
+// Shared story engine: step navigation (buttons, clickable progress bar with previews,
+// taps with ripple feedback, finger-following swipes with stage parallax, keyboard),
+// discoverable chart inspect mode, replayable animated steps, count-up headline numbers,
+// story/explore views with sliding pill, and deep links (#<step-id>, #<exploreKey>[-<param>]).
 export type View = 'story' | 'explore';
 
 interface Options {
@@ -26,65 +30,200 @@ export function createStory(options: Options) {
   const explore = $<HTMLElement>('#explore');
   const stage = $<HTMLElement>('#stage');
   const steps = $$<HTMLElement>('.step');
-  const progress = $$<HTMLElement>('.progress i');
+  const progressSegs = $$<HTMLButtonElement>('.progress .prog-seg');
+  const progressNav = $<HTMLElement>('.progress');
+  const progTip = $<HTMLElement>('#prog-tip');
   const music = createSoundtrack($<HTMLButtonElement>('#music'), document.body.dataset.page!);
   const stepCount = $<HTMLElement>('#step-count');
   const prevButton = $<HTMLButtonElement>('#prev');
   const nextButton = $<HTMLButtonElement>('#next');
   const viewTabs = $$<HTMLButtonElement>('[role=tab][data-view]');
+  const viewsContainer = $<HTMLElement>('.views');
+  const viewsPill = document.querySelector<HTMLElement>('.views-pill');
   const shareButton = $<HTMLButtonElement>('#share');
   const track = $<HTMLElement>('.caption-track');
   const coach = $<HTMLElement>('.coach');
+  const replayButton = $<HTMLButtonElement>('#replay-step');
+  const inspectButton = $<HTMLButtonElement>('#inspect-toggle');
+  const inspectLabel = inspectButton.querySelector<HTMLElement>('.inspect-label')!;
+  const cuePrev = $<HTMLElement>('.swipe-cue.prev');
+  const cueNext = $<HTMLElement>('.swipe-cue.next');
   const langLinks = $$<HTMLAnchorElement>('.lang-menu a[data-base]');
   const page = document.body.dataset.page!;
   const state = { view: 'story' as View, step: 0 };
   let celebrated = false;
-  const readout = createReadout(stage);
-  const readHint = $<HTMLElement>('.read-hint');
-  let hintTimer = 0;
-  initMenus();
+  let inspectMode = false;
 
+  const touchScreen = window.matchMedia('(pointer: coarse)').matches;
+  const readout = createReadout(stage, {
+    onChange(_el, idx) {
+      music.tick((idx % 7) - 2);
+      if (inspectMode || reading) buzz(4);
+    },
+  });
+
+  initMenus();
+  initTheme();
+  const fit = createFitter(stage);
+  const exploreEnhancer = enhanceExplore(explore, {
+    onTick: (pitch) => music.tick(pitch),
+  });
+
+  /* =================== Sliding View Pill =================== */
+  function syncViewPill() {
+    if (!viewsPill || !viewsContainer) return;
+    const activeTab = viewTabs.find((tab) => tab.dataset.view === state.view);
+    if (!activeTab) return;
+    viewsPill.style.width = `${activeTab.offsetWidth}px`;
+    viewsPill.style.transform = `translateX(${activeTab.offsetLeft - 3}px)`;
+  }
+  requestAnimationFrame(syncViewPill);
+  window.addEventListener('resize', syncViewPill);
+
+  /* =================== Interactive Progress Bar =================== */
+  progressSegs.forEach((seg, index) => {
+    seg.addEventListener('click', () => {
+      buzz(6);
+      music.tick(index > state.step ? 3 : -2);
+      goToStep(index);
+    });
+    seg.addEventListener('pointerenter', (e) => {
+      if (e.pointerType === 'touch') return;
+      const kicker = seg.dataset.kicker ?? '';
+      const big = seg.dataset.big ?? '';
+      progTip.textContent = `${index + 1} · ${kicker}${big && big !== kicker ? ` — ${big}` : ''}`;
+      progTip.hidden = false;
+      const navBox = progressNav.getBoundingClientRect();
+      const segBox = seg.getBoundingClientRect();
+      const tipW = progTip.offsetWidth;
+      const center = segBox.left - navBox.left + segBox.width / 2;
+      progTip.style.left = `${Math.max(8, Math.min(navBox.width - tipW - 8, center - tipW / 2))}px`;
+    });
+  });
+  progressNav.addEventListener('pointerleave', () => { progTip.hidden = true; });
+
+  /* =================== Inspect Mode & Replay Controls =================== */
+  function setInspectMode(active: boolean) {
+    inspectMode = active && readout.available();
+    stage.classList.toggle('inspecting', inspectMode);
+    inspectButton.setAttribute('aria-pressed', String(inspectMode));
+    inspectLabel.textContent = inspectMode ? inspectButton.dataset.close! : inspectButton.dataset.open!;
+    if (inspectMode) {
+      readout.showSample();
+      flag('read-tried', true);
+    } else {
+      readout.hide();
+    }
+  }
+
+  inspectButton.addEventListener('click', (e) => {
+    e.stopPropagation();
+    buzz(8);
+    music.tick(inspectMode ? -2 : 5);
+    setInspectMode(!inspectMode);
+  });
+
+  function isReplayable(step: HTMLElement) {
+    return Boolean(
+      step.dataset.play
+      || step.dataset.layer === 'race'
+      || step.dataset.layer === 'pitches'
+      || step.dataset.layer === 'method',
+    );
+  }
+
+  replayButton.addEventListener('click', (e) => {
+    e.stopPropagation();
+    buzz(8);
+    music.tick(4);
+    replayButton.classList.remove('spinning');
+    void replayButton.offsetWidth;
+    replayButton.classList.add('spinning');
+    const step = steps[state.step];
+    const layer = stage.querySelector<HTMLElement>(`.layer-${step.dataset.layer}`);
+    if (layer) {
+      layer.classList.remove('enter');
+      requestAnimationFrame(() => requestAnimationFrame(() => layer.classList.add('enter')));
+    }
+    options.onStep(step);
+    fit();
+    window.setTimeout(() => replayButton.classList.remove('spinning'), 600);
+  });
+
+  function syncStageTools(step: HTMLElement) {
+    replayButton.hidden = !isReplayable(step);
+    // Defer check slightly in case onStep populates data-tip-label marks (e.g. maps)
+    requestAnimationFrame(() => {
+      const canRead = readout.available();
+      inspectButton.hidden = !canRead;
+      inspectButton.title = touchScreen ? '' : (inspectButton.dataset.mouseTip ?? '');
+      if (!canRead && inspectMode) setInspectMode(false);
+    });
+  }
+
+  /* =================== Step Transitions =================== */
   function goToStep(target: number, { instant = false } = {}) {
     const index = Math.max(0, Math.min(steps.length - 1, target));
-    story.dataset.direction = index >= state.step ? 'forward' : 'back';
+    const dir = index >= state.step ? 'forward' : 'back';
+    story.dataset.direction = dir;
     state.step = index;
     const step = steps[index];
+
+    if (inspectMode) setInspectMode(false);
+
     steps.forEach((element, i) => {
       element.classList.toggle('active', i === index);
       element.classList.toggle('past', i < index);
       element.inert = i !== index;
     });
-    progress.forEach((bar, i) => {
-      bar.classList.toggle('done', i <= index);
-      bar.classList.toggle('current', i === index);
+    progressSegs.forEach((seg, i) => {
+      seg.classList.toggle('done', i <= index);
+      seg.classList.toggle('current', i === index);
+      if (i === index) seg.setAttribute('aria-current', 'step');
+      else seg.removeAttribute('aria-current');
     });
     if (!instant && index > 0) document.body.classList.add('moved');
     stepCount.textContent = `${index + 1} / ${steps.length}`;
     prevButton.disabled = index === 0;
     nextButton.disabled = index === steps.length - 1;
     stage.dataset.layer = step.dataset.layer;
-    for (const layer of stage.querySelectorAll('.layer')) layer.classList.toggle('active', layer.classList.contains(`layer-${step.dataset.layer}`));
+    for (const layer of stage.querySelectorAll('.layer')) {
+      layer.classList.toggle('active', layer.classList.contains(`layer-${step.dataset.layer}`));
+    }
     stage.dataset.step = step.dataset.step;
     stage.dataset.tone = step.dataset.tone ?? '';
-    // Annotations on the stage name the steps they belong to: data-on="step-a step-b".
     for (const note of stage.querySelectorAll<HTMLElement | SVGElement>('[data-on]')) {
       note.classList.toggle('on', note.dataset.on!.split(' ').includes(step.dataset.step!));
     }
+    // Reset caption scroll to top on step change (helpful on small phones)
+    track.scrollTop = 0;
+
     if (!instant) history.replaceState(null, '', `${location.pathname}${location.search}${index ? `#${step.dataset.step}` : ''}`);
-    // Switching language keeps the reader on the same step.
     for (const link of langLinks) link.href = `${link.dataset.base}${index ? `#${step.dataset.step}` : ''}`;
+
     options.onStep(step);
+    fit();
     music.step(step.dataset.step!);
     readout.hide();
-    showReadHint();
+    syncStageTools(step);
+
     if (!instant) countUp(step);
     saveProgress(page, { step: index, stepId: step.dataset.step!, total: steps.length });
+
     const last = index === steps.length - 1;
     document.body.classList.toggle('at-end', last);
     if (last && !instant && !celebrated) {
       celebrated = true;
-      window.setTimeout(() => celebrate(step.querySelector('.big') ?? step), 250);
-      toast(document.body.dataset.done!, undefined, 2200);
+      const doneCount = Object.values(readProgress()).filter((p) => p.done).length;
+      const totalStories = Number(document.body.dataset.totalStories || 8);
+      const sub = (document.body.dataset.doneCount ?? '')
+        .replace('{n}', String(doneCount))
+        .replace('{t}', String(totalStories));
+      window.setTimeout(() => {
+        celebrate(step.querySelector('.big') ?? step);
+        music.fanfare();
+      }, 240);
+      toast(`${document.body.dataset.done!} · ${sub}`, undefined, 3000);
     }
   }
 
@@ -105,14 +244,13 @@ export function createStory(options: Options) {
     const decimals = digits.includes(',') ? digits.split(',')[1].length : 0;
     const grouped = /[.\u202f\u00a0 ]\d{3}/.test(digits);
     const value = Number(digits.replace(/[.\u202f\u00a0 ]/g, '').replace(',', '.'));
-    // Years read as labels, not quantities.
     if (!Number.isFinite(value) || (!grouped && !decimals && value >= 1800 && value <= 2100)) return;
     const format = new Intl.NumberFormat(locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: grouped });
     const [before, after] = [final.slice(0, match.index), final.slice(match.index! + match[0].length)];
     const sign = negative ? token[0] : '';
     const space = match[0].slice(match[0].trimEnd().length);
     const start = performance.now();
-    const duration = Math.min(1100, 500 + String(Math.round(value)).length * 80);
+    const duration = Math.min(1050, 460 + String(Math.round(value)).length * 75);
     big.classList.add('counting');
     const frame = (now: number) => {
       const t = Math.min(1, (now - start) / duration);
@@ -135,8 +273,11 @@ export function createStory(options: Options) {
     story.hidden = view !== 'story';
     explore.hidden = view !== 'explore';
     for (const tab of viewTabs) tab.setAttribute('aria-selected', String(tab.dataset.view === view));
+    requestAnimationFrame(syncViewPill);
     if (view === 'explore') {
+      if (inspectMode) setInspectMode(false);
       options.onExplore(param);
+      exploreEnhancer.sync();
       if (updateUrl) setExploreParam(param);
     } else {
       options.onStory?.();
@@ -144,123 +285,177 @@ export function createStory(options: Options) {
     }
   }
 
-  const next = () => goToStep(state.step + 1);
-  const prev = () => goToStep(state.step - 1);
-  // A tiny tick on phones that support it, only for touch navigation.
-  const buzz = () => { try { navigator.vibrate?.(6); } catch { /* unsupported */ } };
-  prevButton.addEventListener('click', prev);
-  nextButton.addEventListener('click', next);
-  $('[data-restart]').addEventListener('click', () => goToStep(0));
-  for (const tab of viewTabs) tab.addEventListener('click', () => setView(tab.dataset.view as View));
-  $('[data-goto-view="explore"]').addEventListener('click', () => setView('explore'));
+  const next = () => {
+    if (state.step < steps.length - 1) {
+      music.tick(3);
+      goToStep(state.step + 1);
+    }
+  };
+  const prev = () => {
+    if (state.step > 0) {
+      music.tick(-2);
+      goToStep(state.step - 1);
+    }
+  };
 
-  // Tap zones behave like stories: left third back, the rest forward. Touch taps and swipes are
-  // read from pointer events (Chrome may drop the click after a swipe); clicks serve mouse users.
+  prevButton.addEventListener('click', () => { buzz(6); prev(); });
+  nextButton.addEventListener('click', () => { buzz(6); next(); });
+  $('[data-restart]').addEventListener('click', () => { buzz(8); music.tick(0); goToStep(0); });
+  for (const tab of viewTabs) {
+    tab.addEventListener('click', () => {
+      buzz(6);
+      setView(tab.dataset.view as View);
+    });
+  }
+  $('[data-goto-view="explore"]').addEventListener('click', () => { buzz(8); setView('explore'); });
+
+  // Tap zones: left 28% back, right 72% forward — with visual ripples & smart mouse protection
+  // so clicking directly on a readable chart mark on desktop inspects it instead of accidentally skipping.
   let lastTouch = 0;
-  $('.tap-prev').addEventListener('click', () => { if (performance.now() - lastTouch > 800) prev(); });
-  $('.tap-next').addEventListener('click', () => { if (performance.now() - lastTouch > 800) next(); });
+  $('.tap-prev').addEventListener('click', (e) => {
+    if (performance.now() - lastTouch <= 800 || inspectMode) return;
+    if (readout.hitAt(e.clientX, e.clientY)) return;
+    ripple(stage, e.clientX, e.clientY, 'prev');
+    prev();
+  });
+  $('.tap-next').addEventListener('click', (e) => {
+    if (performance.now() - lastTouch <= 800 || inspectMode) return;
+    if (readout.hitAt(e.clientX, e.clientY)) return;
+    ripple(stage, e.clientX, e.clientY, 'next');
+    next();
+  });
+
+  // Touch & mouse pointer tracking
   let startX = 0;
   let startY = 0;
   let tracking = false;
   let dragging = false;
-  // Touch: press and hold on a chart to read its values, then slide along it.
   let reading = false;
   let dismissing = false;
   let holdTimer = 0;
-  function release(commit: number) {
+
+  function clearDragVisuals() {
     dragging = false;
     track.classList.remove('dragging');
+    stage.classList.remove('dragging');
     track.style.removeProperty('--drag');
+    stage.style.removeProperty('--stage-drag');
+    cuePrev.classList.remove('show', 'ready');
+    cueNext.classList.remove('show', 'ready');
+  }
+
+  function release(commit: number) {
+    clearDragVisuals();
     if (commit > 0) next();
     else if (commit < 0) prev();
-    if (commit) buzz();
+    if (commit) buzz(8);
   }
+
   story.addEventListener('pointerdown', (event) => {
     if (event.pointerType === 'mouse') return;
+    if ((event.target as Element).closest('.stage-tools, .step-nav, .end-actions')) return;
     tracking = true;
     dragging = false;
     reading = false;
     startX = event.clientX;
     startY = event.clientY;
-    // A tap while a value is shown only closes it.
+
+    // In explicit Inspect Mode on touch, tapping/dragging anywhere on the stage reads values directly!
+    if (inspectMode && stage.contains(event.target as Node)) {
+      reading = true;
+      readout.show(event.clientX, event.clientY, true);
+      return;
+    }
+
     dismissing = readout.visible;
     if (dismissing) { readout.hide(); return; }
+
     window.clearTimeout(holdTimer);
     if (stage.contains(event.target as Node) && readout.available()) {
       holdTimer = window.setTimeout(() => {
         if (!tracking || dragging) return;
         reading = readout.show(startX, startY, true);
-        if (reading) { buzz(); hideReadHint(true); }
-      }, 280);
+        if (reading) {
+          buzz(10);
+          flag('read-tried', true);
+        }
+      }, 260);
     }
   });
-  // The caption follows the finger; it resists at the first and last step.
+
   story.addEventListener('pointermove', (event) => {
     if (event.pointerType === 'mouse') {
-      if (stage.contains(event.target as Node)) {
-        if (readout.show(event.clientX, event.clientY)) hideReadHint(true);
-      } else readout.hide();
+      if (stage.contains(event.target as Node) && !(event.target as Element).closest('.stage-tools')) {
+        const hit = readout.show(event.clientX, event.clientY);
+        stage.classList.toggle('over-mark', hit);
+        if (hit) flag('read-tried', true);
+      } else {
+        if (!inspectMode) readout.hide();
+        stage.classList.remove('over-mark');
+      }
       return;
     }
     if (!tracking) return;
-    if (reading) { readout.show(event.clientX, event.clientY, true); return; }
+    if (reading) {
+      readout.show(event.clientX, event.clientY, true);
+      return;
+    }
     const dx = event.clientX - startX;
     const dy = event.clientY - startY;
     if (Math.hypot(dx, dy) > 10) window.clearTimeout(holdTimer);
     if (dismissing) return;
-    if (!dragging && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+    if (!dragging && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.25) {
       dragging = true;
       track.classList.add('dragging');
+      stage.classList.add('dragging');
     }
     if (!dragging) return;
     const blocked = (dx < 0 && state.step === steps.length - 1) || (dx > 0 && state.step === 0);
-    track.style.setProperty('--drag', `${dx * (blocked ? 0.18 : 0.75)}px`);
+    const dragPx = dx * (blocked ? 0.16 : 0.72);
+    track.style.setProperty('--drag', `${dragPx}px`);
+    stage.style.setProperty('--stage-drag', `${dragPx * 0.22}px`);
+    const ready = !blocked && Math.abs(dx) > 45;
+    cueNext.classList.toggle('show', !blocked && dx < -18);
+    cueNext.classList.toggle('ready', ready && dx < 0);
+    cuePrev.classList.toggle('show', !blocked && dx > 18);
+    cuePrev.classList.toggle('ready', ready && dx > 0);
   });
-  stage.addEventListener('pointerleave', (event) => { if (event.pointerType === 'mouse') readout.hide(); });
+
+  stage.addEventListener('pointerleave', (event) => {
+    if (event.pointerType === 'mouse') {
+      stage.classList.remove('over-mark');
+      if (!inspectMode) readout.hide();
+    }
+  });
   stage.addEventListener('contextmenu', (event) => { if (reading || readout.visible) event.preventDefault(); });
+
   story.addEventListener('pointerup', (event) => {
     window.clearTimeout(holdTimer);
     if (!tracking) return;
     tracking = false;
     lastTouch = performance.now();
-    // The value stays on screen after lifting the finger; the next tap closes it.
-    if (reading || dismissing) { reading = false; dismissing = false; return; }
+    if (reading || dismissing) {
+      reading = false;
+      dismissing = false;
+      return;
+    }
     const dx = event.clientX - startX;
     const dy = event.clientY - startY;
-    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.25) {
       release(dx < 0 ? 1 : -1);
       return;
     }
     if (dragging) return release(0);
     const zone = (event.target as Element).closest('.tap');
     if (zone && Math.abs(dx) < 12 && Math.abs(dy) < 12) {
-      buzz();
-      if (zone.classList.contains('tap-prev')) prev();
+      buzz(6);
+      const isPrev = zone.classList.contains('tap-prev');
+      ripple(stage, event.clientX, event.clientY, isPrev ? 'prev' : 'next');
+      if (isPrev) prev();
       else next();
     }
   });
-  // How to read values: shown on the first few charts that offer it, until the reader has tried it.
-  const touchScreen = window.matchMedia('(pointer: coarse)').matches;
-  readHint.textContent = touchScreen ? readHint.dataset.touch! : readHint.dataset.mouse!;
-  function showReadHint() {
-    window.clearTimeout(hintTimer);
-    readHint.classList.remove('in');
-    if (flag('read-tried') || !readout.available()) return;
-    let shown = 0;
-    try { shown = Number(localStorage.getItem('sz-read-hints') ?? 0); } catch { /* storage off */ }
-    if (shown >= 4) return;
-    hintTimer = window.setTimeout(() => {
-      if (!coach.hidden) return;
-      readHint.classList.add('in');
-      try { localStorage.setItem('sz-read-hints', String(shown + 1)); } catch { /* storage off */ }
-      hintTimer = window.setTimeout(() => readHint.classList.remove('in'), 4200);
-    }, 1400);
-  }
-  function hideReadHint(tried = false) {
-    window.clearTimeout(hintTimer);
-    readHint.classList.remove('in');
-    if (tried) flag('read-tried', true);
-  }
+
   story.addEventListener('pointercancel', () => {
     window.clearTimeout(holdTimer);
     tracking = false;
@@ -269,6 +464,7 @@ export function createStory(options: Options) {
   });
 
   shareButton.addEventListener('click', async () => {
+    buzz(6);
     const step = steps[state.step];
     const text = [step.querySelector('.big')?.getAttribute('data-final') ?? step.querySelector('.big')?.textContent, step.querySelector('.text')?.textContent]
       .filter(Boolean).join(' – ');
@@ -279,6 +475,8 @@ export function createStory(options: Options) {
     }
     try {
       await navigator.clipboard.writeText(url);
+      shareButton.classList.add('copied');
+      window.setTimeout(() => shareButton.classList.remove('copied'), 1200);
       toast(shareButton.dataset.copied!);
     } catch {
       prompt('', url);
@@ -287,7 +485,7 @@ export function createStory(options: Options) {
 
   // First visit on a touch screen: show where to tap. Any touch or key dismisses it for good.
   function showCoach() {
-    if (flag('coach') || !window.matchMedia('(pointer: coarse)').matches) return;
+    if (flag('coach') || !touchScreen) return;
     coach.hidden = false;
     const dismiss = () => {
       flag('coach', true);
@@ -312,13 +510,26 @@ export function createStory(options: Options) {
   }
 
   document.addEventListener('keydown', (event) => {
-    if (state.view !== 'story' || event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
-    if (event.key === 'ArrowRight' || event.key === 'PageDown') {
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement || event.target instanceof HTMLTextAreaElement) return;
+    if (state.view !== 'story') return;
+    if (event.key === 'Escape' && inspectMode) {
+      event.preventDefault();
+      setInspectMode(false);
+    } else if (event.key === 'ArrowRight' || event.key === 'PageDown') {
+      event.preventDefault();
+      next();
+    } else if (event.key === ' ' && !(event.target instanceof HTMLButtonElement) && !(event.target instanceof HTMLAnchorElement)) {
       event.preventDefault();
       next();
     } else if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
       event.preventDefault();
       prev();
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      goToStep(0);
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      goToStep(steps.length - 1);
     }
   });
 
@@ -345,16 +556,17 @@ export function createStory(options: Options) {
     setExploreParam,
     /** Reads the current hash; call once after the story's own setup is done. */
     start() {
-      // Opening a deep link jumps straight to that step, without replaying every transition.
       const root = document.documentElement;
       root.classList.add('settling');
       const hadHash = location.hash.length > 1;
       const savedBefore = readProgress()[page];
       applyHash();
-      requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('settling')));
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        root.classList.remove('settling');
+        syncViewPill();
+      }));
       window.addEventListener('hashchange', applyHash);
       if (!hadHash) {
-        // applyHash saved step 0; keep the earlier progress so it can be resumed.
         if (savedBefore) saveProgress(page, savedBefore);
         offerResume();
         showCoach();

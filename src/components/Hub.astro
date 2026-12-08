@@ -4,28 +4,56 @@ import '@fontsource-variable/fraunces';
 import '@fontsource-variable/inter';
 import '../styles/global.css';
 import { geoMercator, geoPath } from 'd3-geo';
+import land from '../data/land.json';
+import municipalGeometry from '../data/municipalities.json';
 import outline from '../data/province-outline.json';
-import { pathOf, translator, type Lang } from '../i18n';
+import { localeOf, nameOf, pathOf, translator, type Lang } from '../i18n';
 import { storiesFor } from '../stories';
 import StoryPreview from './StoryPreview.astro';
 
 interface Props { lang: Lang }
 const { lang } = Astro.props;
 const t = translator(lang);
+const locale = localeOf(lang);
+const number = new Intl.NumberFormat(locale);
+const decimal = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
 const site = t('Südtirol in Zahlen', 'Alto Adige in cifre', 'Südtirol te cifres');
 const stories = storiesFor(lang);
 
-// Province outline, drawn once at build time.
-const shape = structuredClone(outline) as typeof outline;
-// d3-geo expects the opposite ring winding from mapshaper's output.
-for (const geometry of shape.geometries) {
+// 116 interactive municipalities projected once at build time (1-decimal precision for lean SVG).
+const boundaries = structuredClone(municipalGeometry);
+for (const feature of boundaries.features) {
+  const geometry = feature.geometry;
+  const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
+  for (const polygon of polygons) for (const ring of polygon) ring.reverse();
+}
+const projection = geoMercator().fitExtent([[6, 6], [394, 234]], boundaries as never);
+const pathGen = geoPath(projection).digits(1);
+const outlineShape = structuredClone(outline) as typeof outline;
+for (const geometry of outlineShape.geometries) {
   const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : (geometry.coordinates as unknown as number[][][][]);
   for (const polygon of polygons) for (const ring of polygon as number[][][]) ring.reverse();
 }
-const outlinePath = geoPath(geoMercator().fitExtent([[6, 6], [394, 234]], shape as never))(shape as never) ?? '';
+const shadowPath = pathGen(outlineShape as never) ?? '';
+const landPlaces = land.places as Record<string, (typeof land.places)[keyof typeof land.places]>;
+const mapFeatures = boundaries.features.map((feature) => {
+  const id = feature.properties.id as string;
+  const p = landPlaces[id];
+  return {
+    id,
+    d: pathGen(feature as never) ?? '',
+    name: p ? nameOf(p, id, lang) : id,
+    pop: p ? number.format(p.population) : '',
+    price: p ? `${number.format(p.value.central[1])} €/m²` : '',
+    sealed: p ? `${decimal.format(p.soil.share)} %` : '',
+  };
+});
 
 const ticker = stories.flatMap((story) => story.facts.map((fact) => ({ ...fact, topic: story.topic, href: pathOf(lang, story.page) })));
 const sources = [...new Set(stories.flatMap((story) => story.source.split(' · ')))];
+const exploreKey = t('erkunden', 'esplora', 'descuri');
+const landBase = pathOf(lang, 'land');
+const snowBase = pathOf(lang, 'snow');
 ---
 <!doctype html>
 <html lang={lang}>
@@ -41,6 +69,7 @@ const sources = [...new Set(stories.flatMap((story) => story.source.split(' · '
   <link rel="alternate" hreflang="de" href={pathOf('de')} />
   <link rel="alternate" hreflang="it" href={pathOf('it')} />
   <link rel="alternate" hreflang="lld" href={pathOf('lld')} />
+  <script is:inline>try{var t=localStorage.getItem('sz-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}</script>
 </head>
 <body class="hub">
   <header class="site-header">
@@ -49,6 +78,18 @@ const sources = [...new Set(stories.flatMap((story) => story.source.split(' · '
         <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 26 12 10l6 9 4-5 8 12Z" /></svg>
         <span>{site}</span>
       </a>
+      <button
+        type="button"
+        class="icon-pill theme-toggle"
+        data-theme-toggle
+        data-to-dark={t('Dunkles Design', 'Tema scuro', 'Tema scür')}
+        data-to-light={t('Helles Design', 'Tema chiaro', 'Tema tlêr')}
+        aria-label={t('Farbschema wechseln', 'Cambia tema', 'Mudé tema')}
+        aria-pressed="false"
+      >
+        <svg class="ico-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2.5M12 19.5V22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2 12h2.5M19.5 12H22M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" /></svg>
+        <svg class="ico-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a6.8 6.8 0 0 0 11 11Z" /></svg>
+      </button>
       <details class="menu lang-menu">
         <summary aria-label={t('Sprache wählen', 'Scegli la lingua', 'Tó ora le lingaz')}>{lang === 'lld' ? 'LAD' : lang.toUpperCase()}<svg viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" /></svg></summary>
         <nav class="menu-panel lang" aria-label={t('Sprache', 'Lingua', 'Lingaz')}>
@@ -60,18 +101,62 @@ const sources = [...new Set(stories.flatMap((story) => story.source.split(' · '
     </div>
   </header>
 
-  <main class="hub-main" data-new={t('Neu', 'Nuova', 'Nöia')} data-read={t('Gelesen', 'Letta', 'Liöda')} data-continue={t('Weiterlesen', 'Continua', 'Lí inant')} data-start={t('Starten', 'Inizia', 'Taca')}>
+  <main
+    class="hub-main"
+    data-new={t('Neu', 'Nuova', 'Nöia')}
+    data-read={t('Gelesen', 'Letta', 'Liöda')}
+    data-continue={t('Weiterlesen', 'Continua', 'Lí inant')}
+    data-start={t('Starten', 'Inizia', 'Taca')}
+    data-discovered={t('{n} / {t} entdeckt', '{n} / {t} scoperte', '{n} / {t} descurides')}
+    data-all-done={t('Alle {t} entdeckt!', 'Tutte le {t} scoperte!', 'Dutes les {t} descurides!')}
+    data-pop-label={t('Einw.', 'ab.', 'abit.')}
+    data-sealed-label={t('verbaut', 'consumato', 'fabriché')}
+    data-pin-add={t('Mein Ort', 'Mio comune', 'Mi comun')}
+    data-pin-saved={t('Mein Ort ✓', 'Mio comune ✓', 'Mi comun ✓')}
+    data-pin-toast={t('★ {name} als Mein Ort gemerkt', '★ {name} salvato come tuo comune', '★ {name} salvé sciöche to comun')}
+    data-pin-removed={t('Mein Ort entfernt', 'Comune preferito rimosso', 'Comun preferí tout demez')}
+    data-land-base={`${landBase}#${exploreKey}-`}
+    data-snow-base={`${snowBase}?place=`}
+  >
     <nav class="hub-rings" aria-label={t('Geschichten', 'Storie', 'Stories')}>
       {stories.map((story, i) => (
         <a class="ring" href={pathOf(lang, story.page)} data-page={story.page} style={`--i:${i}`}>
-          <span class={`ring-face ${story.preview.kind}`} aria-hidden="true"><StoryPreview story={story} id={`ring-pig-${i}`} /></span>
+          <span class={`ring-face ${story.preview.kind}`} data-story={story.page} aria-hidden="true"><StoryPreview story={story} id={`ring-pig-${i}`} /></span>
           <span class="ring-label">{story.topic}</span>
         </a>
       ))}
     </nav>
+
     <section class="hub-hero">
-      <svg class="hub-outline" viewBox="0 0 400 240" aria-hidden="true"><path class="map-shadow" d={outlinePath} transform="translate(5 8)" />
-        <path class="map-face" d={outlinePath} pathLength="1" /></svg>
+      <div class="hub-map-stage">
+        <div class="hub-map-hint" id="hero-map-hint">
+          <span class="pulse-dot" aria-hidden="true"></span>
+          <span id="hero-map-hint-text">{t('Tippe eine der 116 Gemeinden an', 'Tocca uno dei 116 comuni', 'Toca un di 116 comuns')}</span>
+          <button type="button" class="hero-dice-mini" id="hero-map-dice" aria-label={t('Zufällige Gemeinde zeigen', 'Mostra comune casuale', 'Mostra comun a caso')} title={t('Zufällige Gemeinde', 'Comune casuale', 'Comun a caso')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5" /><circle cx="8.5" cy="8.5" r="1.4" fill="currentColor" stroke="none"/><circle cx="15.5" cy="8.5" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="8.5" cy="15.5" r="1.4" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1.4" fill="currentColor" stroke="none"/></svg>
+          </button>
+        </div>
+        <svg class="hub-map" id="hub-map" viewBox="0 0 400 240" role="group" aria-label={t('Interaktive Karte der 116 Südtiroler Gemeinden', 'Mappa interattiva dei 116 comuni dell’Alto Adige', 'Chêrta interativa di 116 comuns de Südtirol')}>
+          <path class="map-shadow" d={shadowPath} transform="translate(5 8)" aria-hidden="true" />
+          <g class="map-face-group">
+            {mapFeatures.map((f) => (
+              <path
+                class="hub-muni"
+                d={f.d}
+                data-place={f.id}
+                data-name={f.name}
+                data-pop={f.pop}
+                data-price={f.price}
+                data-sealed={f.sealed}
+                tabindex="0"
+                role="button"
+                aria-label={f.name}
+              />
+            ))}
+          </g>
+        </svg>
+      </div>
+
       <div class="hub-hero-copy">
         <p class="kicker">{t('Datengeschichten', 'Storie di dati', 'Stories de dac')}</p>
         <h1>{site}</h1>
@@ -81,30 +166,65 @@ const sources = [...new Set(stories.flatMap((story) => story.source.split(' · '
           'Co che Südtirol vir, laora y fej economia, cuntá te stories cörtes cun dac davèrc. Scorí, tocé, descurí.',
         )}</p>
       </div>
-      <a class="hub-ticker" id="ticker" href={ticker[0].href} aria-live="polite">
-        {ticker.map((fact, i) => (
-          <span class="tick" data-href={fact.href} hidden={i > 0}>
-            <strong>{fact.value}</strong>
-            <span>{fact.label} <em>· {fact.topic}</em></span>
-          </span>
-        ))}
-      </a>
-      <a class="primary hub-start" id="start" href={pathOf(lang, stories[0].page)}><span id="start-label">{t('Erste Geschichte starten', 'Inizia la prima storia', 'Taca ite cun la pröma storia')}</span> <span aria-hidden="true">→</span></a>
+
+      <div class="hub-deck" id="hub-deck">
+        <div class="hub-ticker-wrap" id="ticker-panel">
+          <a class="hub-ticker" id="ticker" href={ticker[0].href} aria-live="polite">
+            {ticker.map((fact, i) => (
+              <span class="tick" data-href={fact.href} hidden={i > 0}>
+                <strong>{fact.value}</strong>
+                <span>{fact.label} <em>· {fact.topic}</em></span>
+              </span>
+            ))}
+          </a>
+          <div class="ticker-nav">
+            <button type="button" id="tick-prev" aria-label={t('Vorheriger Fakt', 'Dato precedente', 'Dat dant')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 5 7.5 10l5 5" /></svg></button>
+            <span class="ticker-idx" id="tick-idx">1 / {ticker.length}</span>
+            <button type="button" id="tick-next" aria-label={t('Nächster Fakt', 'Prossimo dato', 'Dat do')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 5 5 5-5 5" /></svg></button>
+          </div>
+        </div>
+
+        <div class="hub-place-card" id="place-panel" hidden aria-live="polite">
+          <div class="hpc-head">
+            <strong id="hpc-name"></strong>
+            <button type="button" class="hpc-close" id="hpc-close" aria-label={t('Schließen', 'Chiudi', 'Stlüj')}>×</button>
+          </div>
+          <p class="hpc-stats" id="hpc-stats"></p>
+          <div class="hpc-actions">
+            <button type="button" class="hpc-pin" id="hpc-pin" aria-pressed="false">★ <span>{t('Mein Ort', 'Mio comune', 'Mi comun')}</span></button>
+            <a class="hpc-link" id="hpc-land" href={landBase}>{t('Wohnen', 'Casa', 'Ćiasa')} →</a>
+            <a class="hpc-link" id="hpc-snow" href={snowBase}>{t('Schnee', 'Neve', 'Nëi')} →</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="hub-cta-row">
+        <a class="primary hub-start" id="start" href={pathOf(lang, stories[0].page)}><span id="start-label">{t('Erste Geschichte starten', 'Inizia la prima storia', 'Taca ite cun la pröma storia')}</span> <span class="cta-arrow" aria-hidden="true">→</span></a>
+        <button type="button" class="hub-surprise" id="surprise-story">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5" /><circle cx="8.5" cy="8.5" r="1.4" fill="currentColor" stroke="none"/><circle cx="15.5" cy="8.5" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="8.5" cy="15.5" r="1.4" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1.4" fill="currentColor" stroke="none"/></svg>
+          <span>{t('Überrasch mich', 'Sorprendimi', 'Sorprënn me')}</span>
+        </button>
+      </div>
     </section>
 
     <section class="hub-stories" aria-labelledby="stories-heading">
       <div class="hub-section-head">
         <h2 id="stories-heading">{t('Geschichten', 'Storie', 'Stories')}</h2>
-        <p class="muted">{stories.length} {t('Themen', 'temi', 'tematics')}</p>
+        <div class="hub-collection" id="collection" aria-live="polite">
+          <span class="collection-dots" aria-hidden="true">
+            {stories.map((story) => <i data-dot={story.page} data-story={story.page}></i>)}
+          </span>
+          <span class="collection-text" id="collection-text">{stories.length} {t('Themen', 'temi', 'tematics')}</span>
+        </div>
       </div>
       <ol class="hub-cards" id="cards">
         {stories.map((story, i) => (
           <li>
             <a class="hub-card" href={pathOf(lang, story.page)} data-page={story.page} data-topic={story.topic}>
-              <div class={`hub-preview ${story.preview.kind}`} aria-hidden="true">
+              <div class={`hub-preview ${story.preview.kind}`} data-story={story.page} aria-hidden="true">
                 <span class="hub-number">{String(i + 1).padStart(2, '0')}</span>
                 <span class="hub-status">{t('Neu', 'Nuova', 'Nöia')}</span>
-                <StoryPreview story={story} />
+                <StoryPreview story={story} id={`card-pig-${i}`} />
               </div>
               <div class="hub-copy">
                 <p class="kicker">{story.topic}</p>
@@ -130,7 +250,7 @@ const sources = [...new Set(stories.flatMap((story) => story.source.split(' · '
         </li>
         <li>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14" /></svg>
-          <div><strong>{t('Selbst erkunden', 'Esplora da solo', 'Descurí tö instës')}</strong><p>{t('Am Ende jeder Geschichte: alle Gemeinden auf der Karte, mit Werten und Verlauf.', 'Alla fine di ogni storia: tutti i comuni sulla mappa, con valori e andamento.', 'Ala fin de vigni storia: düć i comuns sön la chêrta, cun valurs y decurs.')}</p></div>
+          <div><strong>{t('Selbst erkunden', 'Esplora da solo', 'Descurí tö instës')}</strong><p>{t('Am Ende jeder Geschichte: alle Gemeinden auf der Karte, mit Suche, Zufall und Mein Ort.', 'Alla fine di ogni storia: tutti i comuni sulla mappa, con ricerca, scelta casuale e preferiti.', 'Ala fin de vigni storia: düć i comuns sön la chêrta, cun chirida, caso y to comun.')}</p></div>
         </li>
         <li>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16" /></svg>
@@ -157,19 +277,23 @@ const sources = [...new Set(stories.flatMap((story) => story.source.split(' · '
 </html>
 
 <script>
-  import { initMenus, readProgress } from '../ui';
+  import { buzz, getHomePlace, initMenus, initTheme, readProgress, setHomePlace, toast } from '../ui';
   initMenus();
+  initTheme();
 
-  // Reading progress from earlier visits: status chips, progress bars, story rings and the start button.
   const main = document.querySelector<HTMLElement>('.hub-main')!;
   const progress = readProgress();
+  const cardsAll = [...document.querySelectorAll<HTMLAnchorElement>('.hub-card')];
   let resume: HTMLAnchorElement | undefined;
   let unread: HTMLAnchorElement | undefined;
-  for (const card of document.querySelectorAll<HTMLAnchorElement>('.hub-card')) {
+  let doneCount = 0;
+
+  for (const card of cardsAll) {
     const page = card.dataset.page!;
     const saved = progress[page];
     const ring = document.querySelector<HTMLAnchorElement>(`.ring[data-page="${page}"]`)!;
     const status = card.querySelector<HTMLElement>('.hub-status')!;
+    const dot = document.querySelector<HTMLElement>(`[data-dot="${page}"]`);
     if (!saved) {
       unread ??= card;
       continue;
@@ -178,22 +302,35 @@ const sources = [...new Set(stories.flatMap((story) => story.source.split(' · '
     card.style.setProperty('--p', String(share));
     ring.style.setProperty('--p', String(share));
     if (saved.done) {
+      doneCount++;
       status.textContent = `✓ ${main.dataset.read}`;
       card.classList.add('is-done');
       ring.classList.add('is-done');
+      dot?.classList.add('done');
     } else if (saved.step > 0) {
       status.textContent = `${saved.step + 1} / ${saved.total}`;
       card.classList.add('is-started');
       ring.classList.add('is-started');
+      dot?.classList.add('started');
       const href = `${card.pathname}#${saved.stepId}`;
       card.href = href;
       ring.href = href;
       resume ??= card;
     } else {
       unread ??= card;
-      continue;
     }
   }
+
+  // Explorer collection counter
+  const colText = document.querySelector<HTMLElement>('#collection-text');
+  if (colText && Object.keys(progress).length > 0) {
+    const total = cardsAll.length;
+    colText.textContent = (doneCount === total ? main.dataset.allDone! : main.dataset.discovered!)
+      .replace('{n}', String(doneCount))
+      .replace('{t}', String(total));
+    if (doneCount === total) document.querySelector('#collection')?.classList.add('all-done');
+  }
+
   const startTarget = resume ?? (Object.keys(progress).length ? unread : undefined);
   if (startTarget) {
     const start = document.querySelector<HTMLAnchorElement>('#start')!;
@@ -201,22 +338,161 @@ const sources = [...new Set(stories.flatMap((story) => story.source.split(' · '
     document.querySelector('#start-label')!.textContent = `${resume ? main.dataset.continue : main.dataset.start}: ${startTarget.dataset.topic}`;
   }
 
+  // "Überrasch mich" random story button (prefers unread stories)
+  const surprise = document.querySelector<HTMLButtonElement>('#surprise-story');
+  surprise?.addEventListener('click', () => {
+    surprise.classList.add('rolling');
+    buzz(10);
+    const pool = cardsAll.filter((c) => !progress[c.dataset.page!]?.done);
+    const list = pool.length ? pool : cardsAll;
+    const pick = list[Math.floor(Math.random() * list.length)];
+    window.setTimeout(() => { location.href = pick.href; }, 220);
+  });
+
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   document.documentElement.classList.add('js');
 
-  // Rotate the headline facts from all stories.
+  /* =================== Interactive Fact Ticker =================== */
   const ticker = document.querySelector<HTMLAnchorElement>('#ticker')!;
   const ticks = [...ticker.querySelectorAll<HTMLElement>('.tick')];
+  const tickIdx = document.querySelector<HTMLElement>('#tick-idx')!;
+  const tickerPanel = document.querySelector<HTMLElement>('#ticker-panel')!;
+  const placePanel = document.querySelector<HTMLElement>('#place-panel')!;
   let current = 0;
+  let paused = false;
+
+  function showTick(nextIndex: number) {
+    ticks[current].hidden = true;
+    current = (nextIndex + ticks.length) % ticks.length;
+    ticks[current].hidden = false;
+    ticker.href = ticks[current].dataset.href!;
+    tickIdx.textContent = `${current + 1} / ${ticks.length}`;
+  }
+  document.querySelector('#tick-prev')?.addEventListener('click', () => { buzz(5); showTick(current - 1); });
+  document.querySelector('#tick-next')?.addEventListener('click', () => { buzz(5); showTick(current + 1); });
+  tickerPanel.addEventListener('pointerenter', () => { paused = true; });
+  tickerPanel.addEventListener('pointerleave', () => { paused = false; });
+
   if (!reduced && ticks.length > 1) {
     window.setInterval(() => {
-      if (document.hidden) return;
-      ticks[current].hidden = true;
-      current = (current + 1) % ticks.length;
-      ticks[current].hidden = false;
-      ticker.href = ticks[current].dataset.href!;
-    }, 3500);
+      if (document.hidden || paused || !placePanel.hidden) return;
+      showTick(current + 1);
+    }, 4200);
   }
+
+  /* =================== Interactive 116-Municipality Hero Map =================== */
+  const hubMap = document.querySelector<SVGSVGElement>('#hub-map')!;
+  const munis = [...hubMap.querySelectorAll<SVGPathElement>('.hub-muni')];
+  const muniById = new Map(munis.map((m) => [m.dataset.place!, m]));
+  const hpcName = document.querySelector<HTMLElement>('#hpc-name')!;
+  const hpcStats = document.querySelector<HTMLElement>('#hpc-stats')!;
+  const hpcPin = document.querySelector<HTMLButtonElement>('#hpc-pin')!;
+  const hpcPinSpan = hpcPin.querySelector<HTMLElement>('span')!;
+  const hpcLand = document.querySelector<HTMLAnchorElement>('#hpc-land')!;
+  const hpcSnow = document.querySelector<HTMLAnchorElement>('#hpc-snow')!;
+  const hpcClose = document.querySelector<HTMLButtonElement>('#hpc-close')!;
+  const heroDice = document.querySelector<HTMLButtonElement>('#hero-map-dice')!;
+  const hintText = document.querySelector<HTMLElement>('#hero-map-hint-text')!;
+  const defaultHint = hintText.textContent ?? '';
+
+  let selectedMuni: SVGPathElement | undefined;
+  let lockedMuni = false;
+  let leaveTimer = 0;
+
+  function syncHomeMarks() {
+    const home = getHomePlace();
+    for (const m of munis) m.classList.toggle('is-home', m.dataset.place === home);
+    if (home && muniById.has(home)) {
+      hintText.textContent = `★ ${muniById.get(home)!.dataset.name}`;
+    } else {
+      hintText.textContent = defaultHint;
+    }
+    if (selectedMuni) {
+      const isHome = selectedMuni.dataset.place === home;
+      hpcPin.classList.toggle('is-pinned', isHome);
+      hpcPin.setAttribute('aria-pressed', String(isHome));
+      hpcPinSpan.textContent = isHome ? main.dataset.pinSaved! : main.dataset.pinAdd!;
+    }
+  }
+
+  function showMuni(el: SVGPathElement, lock: boolean) {
+    window.clearTimeout(leaveTimer);
+    selectedMuni?.classList.remove('active');
+    selectedMuni = el;
+    el.classList.add('active');
+    if (el.parentNode && el.parentNode.lastElementChild !== el) el.parentNode.appendChild(el);
+    if (lock) lockedMuni = true;
+
+    const id = el.dataset.place!;
+    hpcName.textContent = el.dataset.name!;
+    hpcStats.textContent = `${el.dataset.pop} ${main.dataset.popLabel} · ${el.dataset.price} · ${el.dataset.sealed} ${main.dataset.sealedLabel}`;
+    hpcLand.href = `${main.dataset.landBase}${id}`;
+    hpcSnow.href = `${main.dataset.snowBase}${id}`;
+    tickerPanel.hidden = true;
+    placePanel.hidden = false;
+    syncHomeMarks();
+  }
+
+  function clearMuni() {
+    window.clearTimeout(leaveTimer);
+    lockedMuni = false;
+    selectedMuni?.classList.remove('active');
+    selectedMuni = undefined;
+    placePanel.hidden = true;
+    tickerPanel.hidden = false;
+  }
+
+  function scheduleClear() {
+    if (lockedMuni) return;
+    window.clearTimeout(leaveTimer);
+    leaveTimer = window.setTimeout(() => { if (!lockedMuni) clearMuni(); }, 260);
+  }
+
+  for (const m of munis) {
+    m.addEventListener('pointerenter', (e) => {
+      if (e.pointerType === 'touch' || lockedMuni) return;
+      showMuni(m, false);
+    });
+    m.addEventListener('click', () => {
+      buzz(6);
+      if (lockedMuni && selectedMuni === m) clearMuni();
+      else showMuni(m, true);
+    });
+    m.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        showMuni(m, true);
+      }
+    });
+  }
+  hubMap.addEventListener('pointerleave', scheduleClear);
+  placePanel.addEventListener('pointerenter', () => window.clearTimeout(leaveTimer));
+  placePanel.addEventListener('pointerleave', scheduleClear);
+  hpcClose.addEventListener('click', () => {
+    buzz(5);
+    clearMuni();
+  });
+  hpcPin.addEventListener('click', () => {
+    if (!selectedMuni) return;
+    const id = selectedMuni.dataset.place!;
+    const name = selectedMuni.dataset.name!;
+    const isHome = getHomePlace() === id;
+    setHomePlace(isHome ? '' : id);
+    buzz(10);
+    syncHomeMarks();
+    toast(isHome ? main.dataset.pinRemoved! : main.dataset.pinToast!.replace('{name}', name), undefined, 2400);
+  });
+  heroDice.addEventListener('click', () => {
+    heroDice.classList.remove('rolling');
+    void heroDice.offsetWidth;
+    heroDice.classList.add('rolling');
+    buzz(8);
+    const pick = munis[Math.floor(Math.random() * munis.length)];
+    showMuni(pick, true);
+    window.setTimeout(() => heroDice.classList.remove('rolling'), 520);
+  });
+
+  syncHomeMarks();
 
   // Dots under the swipeable card row on phones.
   const cards = document.querySelector<HTMLElement>('#cards')!;

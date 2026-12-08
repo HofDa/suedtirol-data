@@ -478,6 +478,6 @@ new ResizeObserver(() => {
   if (story.state.view === 'explore') renderDetail(false);
   else if (state.focus.size) renderMapLabels(state.focus.size === 1);
 }).observe(document.body);
-window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-  if (story.state.view === 'explore') renderDetail(false);
-});
+const rerenderChart = () => { if (story.state.view === 'explore') renderDetail(false); };
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', rerenderChart);
+window.addEventListener('sz-theme-change', rerenderChart);

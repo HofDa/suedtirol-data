@@ -19,7 +19,7 @@ export type Story = {
   period: string;
   source: string;
   facts: Fact[];
-  preview: { kind: 'line' | 'bars' | 'dots' | 'pigs'; values: (number | null)[] };
+  preview: { kind: 'line' | 'bars' | 'dots' | 'pigs' | 'crowd' | 'snow'; values: (number | null)[] };
 };
 
 function tourismStory(lang: Lang): Story {
@@ -147,8 +147,8 @@ export function guestsStory(lang: Lang): Story {
       { value: number.format(present), label: t(`Menschen pro Nacht im ${month} ${latest.year}, mit Gästen`, `persone per notte ad ${month} ${latest.year}, ospiti compresi`, `porsones por nöt d’${month} ${latest.year}, cun i ghesć`) },
       { value: whole.format((avg / residents) * 100), label: t(`Gäste je 100 Einwohner im Schnitt ${mYear}`, `ospiti ogni 100 residenti in media nel ${mYear}`, `ghesć vigni 100 abitanc en media tl ${mYear}`) },
     ],
-    // Guests present per night, month by month.
-    preview: { kind: 'bars', values: months.map((n, m) => n / new Date(Date.UTC(mYear, m + 1, 0)).getUTCDate()) },
+    // Resident vs. guest icons: [residentsShare, totalSlots].
+    preview: { kind: 'crowd', values: [Math.round((residents / present) * 24), 24] },
   };
 }
 
@@ -182,7 +182,7 @@ export function snowStory(lang: Lang): Story {
     question: t('Wann lag bei dir zu Weihnachten Schnee?', 'Quando è stato bianco il tuo Natale?', 'Can êl pa nëi da Nadé te to paisc?'),
     period: '2002–2025', source: 'Eurac Research · GeoKatalog',
     facts: [{ value: String(snow.years.length), label: t('Weihnachtsfeste aus dem All', 'Natali osservati dallo spazio', 'festes de Nadé osservades dal spaz') }],
-    preview: { kind: 'bars', values: snow.years.map((_, i) => Object.values(snow.places).filter(p => {
+    preview: { kind: 'snow', values: snow.years.map((_, i) => Object.values(snow.places).filter(p => {
       const [white, bare, unknown] = p.town[i];
       return white > bare + unknown;
     }).length) },

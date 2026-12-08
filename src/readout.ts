@@ -10,7 +10,7 @@
 
 type Row = [string, string, string];
 
-export function createReadout(stage: HTMLElement) {
+export function createReadout(stage: HTMLElement, options: { onChange?: (el: Element, index: number) => void } = {}) {
   const tip = document.createElement('div');
   tip.className = 'readout';
   tip.setAttribute('role', 'status');
@@ -30,31 +30,33 @@ export function createReadout(stage: HTMLElement) {
     return [...box.querySelectorAll<HTMLElement | SVGElement>('[data-tip-label]')].filter((el) => !(Number(el.dataset.key) > limit));
   }
 
-  function find(x: number, y: number): [HTMLElement, Element] | undefined {
+  function find(x: number, y: number): [HTMLElement, Element, number] | undefined {
     for (const box of containers()) {
       if (!inside(box.getBoundingClientRect(), x, y, 24)) continue;
       const list = marks(box);
       if (!list.length) continue;
       if (box.dataset.readout === 'x') {
         let best = list[0];
+        let bestIndex = 0;
         let distance = Infinity;
-        for (const el of list) {
+        list.forEach((el, i) => {
           const r = el.getBoundingClientRect();
           const d = Math.abs(r.left + r.width / 2 - x);
-          if (d < distance) { distance = d; best = el; }
-        }
-        return [box, best];
+          if (d < distance) { distance = d; best = el; bestIndex = i; }
+        });
+        return [box, best, bestIndex];
       }
       const hit = document.elementsFromPoint(x, y).find((el) => list.includes(el as HTMLElement));
-      if (hit) return [box, hit];
+      if (hit) return [box, hit, list.indexOf(hit as HTMLElement)];
       let best: Element | undefined;
+      let bestIndex = -1;
       let distance = 36;
-      for (const el of list) {
+      list.forEach((el, i) => {
         const r = el.getBoundingClientRect();
         const d = Math.hypot(r.left + r.width / 2 - x, r.top + r.height / 2 - y);
-        if (d < distance) { distance = d; best = el; }
-      }
-      if (best) return [box, best];
+        if (d < distance) { distance = d; best = el; bestIndex = i; }
+      });
+      if (best) return [box, best, bestIndex];
     }
     return undefined;
   }
@@ -92,28 +94,12 @@ export function createReadout(stage: HTMLElement) {
     tip.replaceChildren(...parts);
   }
 
-  /** Shows the mark nearest to the pointer; returns false when there is nothing to read here. */
-  function show(x: number, y: number, touch = false) {
-    const found = find(x, y);
-    if (!found) { hide(); return false; }
-    const [box, el] = found;
-    if (el !== current) {
-      current?.classList.remove('is-read');
-      el.classList.add('is-read');
-      current = el;
-      render(el);
-    }
-    if (box !== container) {
-      container?.classList.remove('reading');
-      box.classList.add('reading');
-      container = box;
-    }
+  function positionFor(box: HTMLElement, el: Element, y?: number, touch = false) {
     const stageBox = stage.getBoundingClientRect();
     const anchor = (el.querySelector('.read-dot') ?? el).getBoundingClientRect();
     const markBox = el.getBoundingClientRect();
     const centre = box.dataset.readout === 'x' ? markBox.left + markBox.width / 2 : (anchor.left + anchor.width / 2);
     const left = centre - stageBox.left;
-    // Line charts get a crosshair over the plot area; bars are their own hit target and simply lift.
     if (box.dataset.readout === 'x' && el.classList.contains('hit-col')) {
       const col = (el.querySelector('rect') ?? el).getBoundingClientRect();
       cross.hidden = false;
@@ -126,16 +112,58 @@ export function createReadout(stage: HTMLElement) {
     const height = tip.offsetHeight;
     let top = anchor.top - stageBox.top - height - 14;
     let tipX = left - width / 2;
-    // Keep the tooltip clear of the finger that is reading it.
-    if (touch) top = Math.min(top, y - stageBox.top - height - 48);
-    if (top < 0) {
-      // No room above: sit beside the mark instead, on the roomier side.
+    if (touch && y != null) top = Math.min(top, y - stageBox.top - height - 48);
+    if (top < 6) {
       top = anchor.top - stageBox.top + anchor.height / 2 - height / 2;
       tipX = left > stageBox.width / 2 ? left - width - 22 : left + 22;
     }
-    tip.style.left = `${Math.max(0, Math.min(stageBox.width - width, tipX))}px`;
-    tip.style.top = `${Math.max(0, Math.min(stageBox.height - height, top))}px`;
+    tip.style.left = `${Math.max(8, Math.min(stageBox.width - width - 8, tipX))}px`;
+    tip.style.top = `${Math.max(8, Math.min(stageBox.height - height - 8, top))}px`;
+  }
+
+  function activate(box: HTMLElement, el: Element, index: number, y?: number, touch = false) {
+    const changed = el !== current;
+    if (changed) {
+      current?.classList.remove('is-read');
+      el.classList.add('is-read');
+      current = el;
+      render(el);
+    }
+    if (box !== container) {
+      container?.classList.remove('reading');
+      box.classList.add('reading');
+      container = box;
+    }
+    positionFor(box, el, y, touch);
+    if (changed) options.onChange?.(el, index);
+  }
+
+  /** Shows the mark nearest to the pointer; returns false when there is nothing to read here. */
+  function show(x: number, y: number, touch = false) {
+    const found = find(x, y);
+    if (!found) { hide(); return false; }
+    const [box, el, index] = found;
+    activate(box, el, index, y, touch);
     return true;
+  }
+
+  /** Highlights an exemplary mark immediately (used when toggling inspect mode). */
+  function showSample() {
+    for (const box of containers()) {
+      const list = marks(box);
+      if (!list.length) continue;
+      // Pick a highlighted/max/last-revealed mark when present, otherwise a mark near the middle.
+      const preferred = list.findIndex((el) => el.classList.contains('hl') || el.classList.contains('max') || el.classList.contains('top'));
+      const index = preferred >= 0 ? preferred : Math.min(list.length - 1, Math.floor(list.length * 0.65));
+      activate(box, list[index], index);
+      return true;
+    }
+    return false;
+  }
+
+  /** Returns true when `(x, y)` sits over a readable mark. */
+  function hitAt(x: number, y: number) {
+    return Boolean(find(x, y));
   }
 
   function hide() {
@@ -149,6 +177,8 @@ export function createReadout(stage: HTMLElement) {
 
   return {
     show,
+    showSample,
+    hitAt,
     hide,
     get visible() { return !tip.hidden; },
     /** Whether the active layer has anything to read. */

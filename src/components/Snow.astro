@@ -15,77 +15,176 @@ const t = translator(lang);
 const story = snowStory(lang);
 const next = nextStory(lang, 'snow');
 const initial = '021077';
-const names = Object.entries(land.places).map(([id, p]) => ({id, name: nameOf(p,id,lang)})).sort((a,b) => a.name.localeCompare(b.name, localeOf(lang)));
+const names = Object.entries(land.places).map(([id, p]) => ({ id, name: nameOf(p, id, lang) })).sort((a, b) => a.name.localeCompare(b.name, localeOf(lang)));
 const labels = {
-  snow: t('Mehrheit verschneit','Prevale la neve','Preval la nëi'),
-  bare: t('Mehrheit schneefrei','Prevale il suolo senza neve','Preval le terac'),
-  open: t('Mehrheit offen','Esito incerto','Resultat nia tlêr'),
+  snow: t('Mehrheit verschneit', 'Prevale la neve', 'Preval la nëi'),
+  bare: t('Mehrheit schneefrei', 'Prevale il suolo senza neve', 'Preval le terac'),
+  open: t('Mehrheit offen', 'Esito incerto', 'Resultat nia tlêr'),
 };
-const symbols = {snow:'❄', bare:'○', open:'?'};
-const station = t('Innichen','San Candido','San Ciana');
-const city = t('Bozen','Bolzano','Balsan');
+const symbols = { snow: '❄', bare: '○', open: '?' };
+const station = t('Innichen', 'San Candido', 'San Ciana');
+const city = t('Bozen', 'Bolzano', 'Balsan');
 const total = years.length;
+const first = years[0];
 const last = years.at(-1)!;
-const site = t('Südtirol in Zahlen','Alto Adige in cifre','Südtirol te cifres');
+const site = t('Südtirol in Zahlen', 'Alto Adige in cifre', 'Südtirol te cifres');
+const quickIds = ['021008', '021077', '021026', '021051', '021011'];
+const quickPlaces = quickIds.map((id) => ({ id, name: names.find((n) => n.id === id)?.name ?? id }));
 ---
 <!doctype html>
 <html lang={lang}>
 <head>
-  <meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <meta name="description" content={story.question}/><title>{story.topic} · {site}</title>
-  {(['de','it','lld'] as Lang[]).map(l => <link rel="alternate" hreflang={l} href={pathOf(l,'snow')}/>)}
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#f4f2ec" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0e1512" media="(prefers-color-scheme: dark)" />
+  <meta name="description" content={story.question} />
+  <title>{story.topic} · {site}</title>
+  <link rel="icon" href={import.meta.env.BASE_URL.replace(/\/$/, '') + '/icon.svg'} type="image/svg+xml" />
+  {(['de', 'it', 'lld'] as Lang[]).map((l) => <link rel="alternate" hreflang={l} href={pathOf(l, 'snow')} />)}
+  <script is:inline>try{var t=localStorage.getItem('sz-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}</script>
 </head>
 <body class="winter">
-<header class="winter-nav"><a href={pathOf(lang)}>‹ {site}</a><nav aria-label={t('Sprache','Lingua','Lingaz')}>{(['de','it','lld'] as Lang[]).map(l => <a lang={l} aria-current={l===lang?'page':undefined} href={pathOf(l,'snow')}>{l==='lld'?'LAD':l.toUpperCase()}</a>)}</nav></header>
-<main class="winter-main">
-  <header class="winter-intro" id="start">
-    <p class="winter-kicker">{t('Südtirol aus dem All','Alto Adige dallo spazio','Südtirol dal spaz')} · 2002–2025</p>
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand story-brand" href={pathOf(lang)} aria-label={`${site} – ${t('Alle Geschichten', 'Tutte le storie', 'Dutes les stories')}`}>
+      <span class="back-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg></span>
+      <span class="brand-title">{story.topic}</span>
+    </a>
+    <button
+      type="button"
+      class="icon-pill theme-toggle"
+      data-theme-toggle
+      data-to-dark={t('Dunkles Design', 'Tema scuro', 'Tema scür')}
+      data-to-light={t('Helles Design', 'Tema chiaro', 'Tema tlêr')}
+      aria-label={t('Farbschema wechseln', 'Cambia tema', 'Mudé tema')}
+      aria-pressed="false"
+    >
+      <svg class="ico-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2.5M12 19.5V22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2 12h2.5M19.5 12H22M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" /></svg>
+      <svg class="ico-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a6.8 6.8 0 0 0 11 11Z" /></svg>
+    </button>
+    <details class="menu lang-menu">
+      <summary aria-label={t('Sprache wählen', 'Scegli la lingua', 'Tó ora le lingaz')}>{lang === 'lld' ? 'LAD' : lang.toUpperCase()}<svg viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" /></svg></summary>
+      <nav class="menu-panel lang winter-langs" aria-label={t('Sprache', 'Lingua', 'Lingaz')}>
+        <a href={pathOf('de', 'snow')} lang="de" aria-current={lang === 'de' ? 'page' : undefined}>Deutsch</a>
+        <a href={pathOf('it', 'snow')} lang="it" aria-current={lang === 'it' ? 'page' : undefined}>Italiano</a>
+        <a href={pathOf('lld', 'snow')} lang="lld" aria-current={lang === 'lld' ? 'page' : undefined}>Ladin</a>
+      </nav>
+    </details>
+  </div>
+</header>
+
+<main
+  class="winter-main"
+  data-pin-add={t('Mein Ort', 'Mio comune', 'Mi comun')}
+  data-pin-saved={t('Mein Ort ✓', 'Mio comune ✓', 'Mi comun ✓')}
+  data-pin-toast={t('★ {name} als Mein Ort gemerkt', '★ {name} salvato come tuo comune', '★ {name} salvé sciöche to comun')}
+  data-pin-removed={t('Mein Ort entfernt', 'Comune preferito rimosso', 'Comun preferí tout demez')}
+>
+  <header class="winter-intro winter-hero" id="start">
+    <p class="winter-kicker">❄ {t('Südtirol aus dem All', 'Alto Adige dallo spazio', 'Südtirol dal spaz')} · {first}–{last}</p>
     <h1>{story.question}</h1>
     <p>{t('Der Blick aus dem Fenster bleibt dir in Erinnerung. Ein Satellit hat denselben Tag festgehalten. Entdecke 24 Weihnachtstage in deinem Ort.', 'Ti ricordi la vista dalla finestra a Natale? Un satellite ha osservato lo stesso giorno. Esplora 24 Natali nel tuo paese.', 'Te recordeste la vedla da finestra da Nadé? N satelit à osservé le medemo de. Descurí 24 festes de Nadé te to paisc.')}</p>
   </header>
+
   <section class="winter-card" id="kalender">
-    <h2>{t('Dein Weihnachtskalender','Il tuo calendario di Natale','To calëndar da Nadé')}</h2>
-    <div class="winter-controls">
-      <label>{t('Gemeinde','Comune','Comun')}<select id="snow-place">{names.map(n=><option value={n.id} selected={n.id===initial}>{n.name}</option>)}</select></label>
-      <label>{t('Dein Geburtsjahr','Anno di nascita','Ann de nasciüda')}<select id="snow-birth"><option value="0">{t('Alle Jahre','Tutti gli anni','Düć i agn')}</option>{Array.from({length: last-1900+1},(_,i)=>last-i).map(y=><option>{y}</option>)}</select></label>
+    <div class="winter-card-head">
+      <h2>{t('Dein Weihnachtskalender', 'Il tuo calendario di Natale', 'To calëndar da Nadé')}</h2>
+      <div class="winter-head-tools">
+        <button type="button" class="tool-btn pin-btn" id="snow-pin" aria-pressed="false" title={t('Als Mein Ort merken', 'Salva come mio comune', 'Salvé sciöche to comun')}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17.4l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z" /></svg>
+        </button>
+        <button type="button" class="tool-btn dice-btn" id="snow-dice" aria-label={t('Zufällige Gemeinde', 'Comune casuale', 'Comun a caso')} title={t('Zufällige Gemeinde', 'Comune casuale', 'Comun a caso')}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5" /><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor" stroke="none"/></svg>
+        </button>
+      </div>
     </div>
-    <h3 id="winter-headline" aria-live="polite"></h3><p id="winter-period"></p>
-    <div class="winter-calendar">{years.map((year,i)=>{
-      const state=condition(places[initial].town[i]);
-      return <button data-year={year} data-state={state} aria-label={year+' · '+labels[state]} aria-pressed={year===last}><span aria-hidden="true">{symbols[state]}</span>{year}</button>
+    <div class="winter-controls">
+      <label>{t('Gemeinde', 'Comune', 'Comun')}<select id="snow-place">{names.map((n) => <option value={n.id} selected={n.id === initial}>{n.name}</option>)}</select></label>
+      <label>{t('Dein Geburtsjahr', 'Anno di nascita', 'Ann de nasciüda')}<select id="snow-birth"><option value="0">{t('Alle Jahre', 'Tutti gli anni', 'Düć i agn')}</option>{Array.from({ length: last - 1900 + 1 }, (_, i) => last - i).map((y) => <option>{y}</option>)}</select></label>
+    </div>
+    <div class="winter-quick" id="snow-quick">
+      {quickPlaces.map((p) => <button type="button" class="quick-chip" data-id={p.id}>{p.name}</button>)}
+    </div>
+    <div class="winter-summary">
+      <h3 id="winter-headline" aria-live="polite"></h3>
+      <p id="winter-period" class="muted"></p>
+      <div class="winter-meter" id="winter-meter" aria-hidden="true">
+        <i data-state="snow"></i><i data-state="bare"></i><i data-state="open"></i>
+      </div>
+    </div>
+    <div class="winter-calendar">{years.map((year, i) => {
+      const state = condition(places[initial].town[i]);
+      return <button type="button" data-year={year} data-state={state} style={`--i:${i}`} aria-label={year + ' · ' + labels[state]} aria-pressed={year === last}><span aria-hidden="true">{symbols[state]}</span>{year}</button>;
     })}</div>
-    <div class="winter-key">{(Object.keys(labels) as (keyof typeof labels)[]).map(k=><span><b data-state={k}>{symbols[k]}</b>{labels[k]}</span>)}</div>
-    <noscript>{t('Für Ortswahl und Karte bitte JavaScript aktivieren. Der Kalender zeigt Innichen.','Attiva JavaScript per cambiare comune e usare la mappa. Il calendario mostra San Candido.','Ativëia JavaScript por la chêrta y la seleziun. Le calëndar mostra San Ciana.')}</noscript>
+    <div class="winter-key">{(Object.keys(labels) as (keyof typeof labels)[]).map((k) => <span><b data-state={k}>{symbols[k]}</b>{labels[k]}</span>)}</div>
+    <noscript>{t('Für Ortswahl und Karte bitte JavaScript aktivieren. Der Kalender zeigt Innichen.', 'Attiva JavaScript per cambiare comune e usare la mappa. Il calendario mostra San Candido.', 'Ativëia JavaScript por la chêrta y la seleziun. Le calëndar mostra San Ciana.')}</noscript>
   </section>
+
   <section class="winter-card winter-map" id="karte">
-    <p class="winter-kicker">{t('116 Gemeinden','116 comuni','116 comuns')}</p>
-    <h2>{t('Schnee im Ort oder am Berg?','Neve in paese o in montagna?','Nëi te paisc o sö por munt?')}</h2>
-    <p>{t('Wähle ein Jahr und tippe auf eine Gemeinde. Die Karte zeigt, ob auf mehr als der Hälfte der Rasterzellen Schnee oder schneefreier Boden erkennbar war.', 'Scegli un anno e tocca un comune. La mappa indica se in oltre metà delle celle era visibile neve o terreno senza neve.', 'Töl n ann y toca n comun. La chêrta mostra sce te plü co la mesadé dles cëlores êl nëi o terac da odëi.')}</p>
-    <div class="winter-controls">
-      <label>{t('Kartenausschnitt','Superficie analizzata','Raion analisè')}<select id="snow-scope"><option value="town">{t('Hauptort','Abitato principale','Paisc prinzipal')}</option><option value="area">{t('Ganzes Gemeindegebiet','Intero comune','Döt le comun')}</option></select></label>
-      <label>25.12.<select id="snow-year">{years.map(y=><option selected={y===last}>{y}</option>)}</select></label>
+    <p class="winter-kicker">{t('116 Gemeinden', '116 comuni', '116 comuns')}</p>
+    <h2>{t('Schnee im Ort oder am Berg?', 'Neve in paese o in montagna?', 'Nëi te paisc o sö por munt?')}</h2>
+    <p class="muted">{t('Wähle ein Jahr, starte den Zeitraffer oder tippe auf eine Gemeinde. Die Karte zeigt, ob auf mehr als der Hälfte der Rasterzellen Schnee oder schneefreier Boden erkennbar war.', 'Scegli un anno, avvia l’animazione o tocca un comune. La mappa indica se in oltre metà delle celle era visibile neve o terreno senza neve.', 'Töl n ann, avia l’animaziun o toca n comun. La chêrta mostra sce te plü co la mesadé dles cëlores êl nëi o terac da odëi.')}</p>
+    <div class="winter-map-controls">
+      <div class="segmented" role="radiogroup" aria-label={t('Kartenausschnitt', 'Superficie analizzata', 'Raion analisè')}>
+        <label><input type="radio" name="snow-scope-radio" value="town" checked /><span>{t('Hauptort', 'Abitato principale', 'Paisc prinzipal')}</span></label>
+        <label><input type="radio" name="snow-scope-radio" value="area" /><span>{t('Ganzes Gemeindegebiet', 'Intero comune', 'Döt le comun')}</span></label>
+      </div>
+      <select id="snow-scope" class="sr-only" aria-hidden="true" tabindex="-1"><option value="town">{t('Hauptort', 'Abitato principale', 'Paisc prinzipal')}</option><option value="area">{t('Ganzes Gemeindegebiet', 'Intero comune', 'Döt le comun')}</option></select>
+      <select id="snow-year" class="sr-only" aria-hidden="true" tabindex="-1">{years.map((y) => <option selected={y === last}>{y}</option>)}</select>
     </div>
-    <MunicipalMap label={t('Schneedecke am Weihnachtstag','Neve a Natale','Nëi da Nadé')}/>
-    <div class="winter-key">{(Object.keys(labels) as (keyof typeof labels)[]).map(k=><span><b data-state={k}>{symbols[k]}</b>{labels[k]}</span>)}</div>
-    <div class="winter-reading" aria-live="polite"><h3 id="snow-reading"></h3><p id="snow-counts"></p></div>
-    <a id="snow-source" href={itemUrl(total-1)}>{t('Satellitenaufnahme dieses Tages','Immagine satellitare del giorno','Inmagin dal satelit de chësc de')} ↗</a>
+    <div class="timeline winter-timeline">
+      <button id="snow-play" class="play" type="button" aria-pressed="false" aria-label={t('Zeitraffer abspielen', 'Riproduci', 'Avia')}>
+        <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>
+        <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z" /></svg>
+      </button>
+      <div class="slider">
+        <label class="sr-only" for="snow-slider">25.12.</label>
+        <input type="range" id="snow-slider" min={first} max={last} value={last} style="--p:1" />
+        <div class="ticks" aria-hidden="true">
+          {[2002, 2008, 2014, 2020, 2025].map((y) => <span style={`--x:${(y - first) / (last - first)}`}>{y}</span>)}
+        </div>
+      </div>
+      <output class="winter-year-badge" id="snow-year-label">25.12.{last}</output>
+    </div>
+    <MunicipalMap label={t('Schneedecke am Weihnachtstag', 'Neve a Natale', 'Nëi da Nadé')} />
+    <div class="winter-key">{(Object.keys(labels) as (keyof typeof labels)[]).map((k) => <span><b data-state={k}>{symbols[k]}</b>{labels[k]}</span>)}</div>
+    <div class="winter-reading" aria-live="polite">
+      <div class="winter-reading-head">
+        <h3 id="snow-reading"></h3>
+        <span class="winter-state-badge" id="snow-state-badge"></span>
+      </div>
+      <div class="winter-meter" id="snow-cell-meter" aria-hidden="true">
+        <i data-state="snow"></i><i data-state="bare"></i><i data-state="open"></i>
+      </div>
+      <p id="snow-counts"></p>
+    </div>
+    <a class="link-button" id="snow-source" href={itemUrl(total - 1)}>{t('Satellitenaufnahme dieses Tages', 'Immagine satellitare del giorno', 'Inmagin dal satelit de chësc de')} ↗</a>
   </section>
+
   <section id="winterklima" class="winter-context">
-    <p class="winter-kicker">{t('Messstationen · Oktober bis April','Stazioni meteo · da ottobre ad aprile','Staziuns meteo · da otober a aurí')}</p>
+    <p class="winter-kicker">{t('Messstationen · Oktober bis April', 'Stazioni meteo · da ottobre ad aprile', 'Staziuns meteo · da otober a aurí')}</p>
     <h2>{t('Wie viel Schnee kam im ganzen Winter dazu?', 'Quanta neve è caduta in tutto l’inverno?', 'Cotan de nëi él tomé döt l’invern?')}</h2>
     <p>{t('Über den Zeitraum 1980–2020 ging die saisonale Neuschneesumme in Bozen stärker zurück als in Innichen. Der Trend bezieht alle Schneefälle von Oktober bis April ein.', 'Tra il 1980 e il 2020 il calo della neve fresca stagionale è stato più marcato a Bolzano che a San Candido. Il confronto include le nevicate da ottobre ad aprile.', 'Dal 1980 al 2020 é la nëi friscia sminuida deplü a Balsan co a San Ciana. Le confrunt tol ite la nëi tomada da otober a aurí.')}</p>
-    <div class="winter-stations">{[[city,75],[station,26]].map(([place,pct])=><div><span>{place}</span><i style={'--amount:'+pct+'%'}></i><strong>−{pct} %</strong></div>)}</div>
+    <div class="winter-stations">{[[city, 75], [station, 26]].map(([place, pct]) => <div><span>{place}</span><i style={'--amount:' + pct + '%'}></i><strong>−{pct} %</strong></div>)}</div>
     <a href="https://doi.org/10.1002/joc.8002">Bertoldi et al. (2023) ↗</a>
-    <h2>{t('Wenn der Schnee als Wasservorrat fehlt','Quando manca la riserva d’acqua nella neve','Canche al mëncia l’ega tla nëi')}</h2>
+    <h2>{t('Wenn der Schnee als Wasservorrat fehlt', 'Quando manca la riserva d’acqua nella neve', 'Canche al mëncia l’ega tla nëi')}</h2>
     <p>{t('Im Januar 2026 steckte in der Schneedecke von Trentino-Südtirol laut Eurac 68 % weniger Wasser als im Klimamittel. Dieser Vorrat speist bei der Schneeschmelze Flüsse und Böden.', 'Nel gennaio 2026 la neve del Trentino-Alto Adige conteneva il 68 % di acqua in meno rispetto alla media climatica secondo Eurac. Al disgelo questa riserva alimenta fiumi e suoli.', 'De jené 2026 contignô la nëi dl Trentin-Südtirol le 68 % de ega demanco co la media climatica, aldò de Eurac. Canche la nëi se destësc, röia chësta ega ti rii y tl terac.')}</p>
     <a href="https://www.eurac.edu/de/blogs/connecting-the-dots/siccita-2026-in-trentino-alto-adige-il-bilancio-dellanno-idrologico">Eurac Research · 2026 ↗</a>
   </section>
-  <details class="winter-method"><summary>{t('Wie die Karte entsteht','Come si legge la mappa','Co che la chêrta vëgn fata')}</summary>
+
+  <details class="winter-method"><summary>{t('Wie die Karte entsteht', 'Come si legge la mappa', 'Co che la chêrta vëgn fata')}</summary>
     <p>{t('Wir zählen die MODIS-Rasterzellen (rund 250 m) innerhalb der Hauptorte laut Volkszählung 2001 und innerhalb der Gemeindegrenzen. Bei sehr kleinen Orten ohne Zellmittelpunkt verwenden wir die Zelle eines Punkts innerhalb des Ortes. Gebäude, Straßen und Gärten können in dieselbe Zelle fallen.', 'Contiamo le celle MODIS (circa 250 m) negli abitati principali del censimento 2001 e nei confini comunali. Per gli abitati piccoli senza centri di cella usiamo la cella di un punto interno. Una cella può comprendere tetti, strade e giardini.', 'I cuntun les cëlores MODIS (incër 250 m) ti paisc prinzipai dl censimënt 2001 y ti confins comunai. Por i paisc pici zënza zënter de cëlora adorunse la cëlora de n punt te paisc.')}</p>
     <p>{t('Über 50 % aller Zellen müssen Schnee bzw. schneefreien Boden zeigen. Sonst bleibt das Ergebnis offen. Wolken, Wasser und fehlende Messungen zählen dabei als unbeobachtet. Der Kalender nennt das jüngste belegte Jahr im gewählten Zeitraum. Eine spätere wolkige Weihnacht kann ebenfalls weiß gewesen sein.', 'Serve oltre il 50 % di tutte le celle con neve o suolo senza neve. Altrimenti l’esito resta incerto. Nubi, acqua e dati mancanti contano come celle non osservate. Il calendario riporta l’ultimo anno documentato nel periodo scelto. Anche un Natale successivo coperto da nubi potrebbe essere stato bianco.', 'Al adora plü co le 50 % de dutes les cëlores cun nëi o terac. Sce de no resta le resultat davert. Nies, ega y dac che mëncia cuntunse sciöche nia osservá. Le calëndar mostra l’ultimo ann documenté tl tëmp chirí fora.')}</p>
-    <a href="https://edp-portal.eurac.edu/discovery/ALPS_SNOW_map_MODIS">NASA MODIS · Eurac Research (C. Notarnicola, A. Jacob, B. Ventura)</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://geoservices1.civis.bz.it/geoserver/p_bz-AdministrativeUnits/ows?service=WFS&request=GetCapabilities">GeoKatalog · {t('Orte und Gemeinden','Località e comuni','Paisc y comuns')}</a>
+    <a href="https://edp-portal.eurac.edu/discovery/ALPS_SNOW_map_MODIS">NASA MODIS · Eurac Research (C. Notarnicola, A. Jacob, B. Ventura)</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://geoservices1.civis.bz.it/geoserver/p_bz-AdministrativeUnits/ows?service=WFS&request=GetCapabilities">GeoKatalog · {t('Orte und Gemeinden', 'Località e comuni', 'Paisc y comuns')}</a>
   </details>
-  <a class="winter-next" href={pathOf(lang,next.page)}>{next.question} →</a>
+
+  <a class="next-story" href={pathOf(lang, next.page)}>
+    <span>{t('Nächste Geschichte', 'Prossima storia', 'Storia do')}</span>
+    <strong>{next.question}</strong>
+    <span aria-hidden="true">→</span>
+  </a>
 </main>
 <script>import '../snow';</script>
 </body></html>

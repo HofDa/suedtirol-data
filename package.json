@@ -13,7 +13,8 @@
     "import:speck": "node scripts/import-speck.mjs",
     "import:land": "node scripts/import-land.mjs",
     "import:guests": "node scripts/import-guests.mjs",
-    "import:emigration": "node scripts/import-emigration.mjs"
+    "import:emigration": "node scripts/import-emigration.mjs",
+    "check:layout": "node scripts/check-layout.mjs"
   },
   "keywords": [],
   "author": "",

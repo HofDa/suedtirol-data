@@ -63,9 +63,16 @@ const grass = Array.from({ length: 34 }, (_, i) => ({ x: 20 + i * 18 + seeded(i 
   <section slot="explore" class="butterfly-explore" data-key={exploreKey}>
     <p class="kicker">{story.period} · Eurac Research</p><h1>{story.question}</h1>
     <p>{t('Vergleiche die ungefähren Artenzahlen aus zehn Lebensräumen.', 'Confronta il numero indicativo di specie in dieci habitat.', 'Confronta le numer aprossimatîf de sorts te diesc ambiënć.')}</p>
-    <div class="choices">{[0,6].map((initial,index)=><label>{t('Lebensraum','Habitat','Ambiënt')} {index+1}
+    <div class="bf-presets">
+      <button type="button" class="quick-chip" data-pair="0,6">{t('Wiese vs. Wald', 'Prato vs. bosco', 'Prá vs. bosch')}</button>
+      <button type="button" class="quick-chip" data-pair="7,3">{t('Alpin vs. Weinberg', 'Alpino vs. vigneto', 'Alpin vs. vigna')}</button>
+      <button type="button" class="quick-chip" data-pair="2,9">{t('Weide vs. Siedlung', 'Pascolo vs. paese', 'Pasch vs. paisc')}</button>
+      <button type="button" class="quick-chip" id="bf-random">🎲 {t('Zufall', 'Casuale', 'A caso')}</button>
+    </div>
+    <div class="choices">{[0,6].map((initial,index)=><label class="choice-card">{t('Lebensraum','Habitat','Ambiënt')} {index+1}
       <select>{rows.map((row,i)=><option selected={i===initial} data-low={row.low} data-high={row.high}>{row.label}</option>)}</select>
-      <output aria-live="polite">{range(rows[initial])}</output> {species}
+      <div class="choice-num"><output aria-live="polite">{range(rows[initial])}</output> <span>{species}</span></div>
+      <div class="wings choice-wings" aria-hidden="true">{Array.from({length:20},(_,i)=><i class:list={[i<rows[initial].low?'sure':i<rows[initial].high?'maybe':'']} style={`--i:${i}`}></i>)}</div>
       <span class="track"><i style={`left:${rows[initial].low*5}%;width:${(rows[initial].high-rows[initial].low)*5}%`}></i></span>
     </label>)}</div>
     <h2>{t('Quelle und Einordnung','Fonte e interpretazione','Fontana y interpretaziun')}</h2>
@@ -77,18 +84,43 @@ const grass = Array.from({ length: 34 }, (_, i) => ({ x: 20 + i * 18 + seeded(i 
 <script>
   import { createStory } from '../story';
   const explore = document.querySelector<HTMLElement>('.butterfly-explore')!;
-  for (const select of explore.querySelectorAll('select')) {
-    select.addEventListener('change', () => {
-      const option = select.selectedOptions[0];
-      const low = Number(option.dataset.low);
-      const high = Number(option.dataset.high);
-      const card = select.parentElement!;
-      card.querySelector('output')!.value = `${low}–${high}`;
-      const bar = card.querySelector<HTMLElement>('.track i')!;
-      bar.style.left = `${low*5}%`;
-      bar.style.width = `${(high-low)*5}%`;
+  const selects = [...explore.querySelectorAll<HTMLSelectElement>('select')];
+  function syncCard(select: HTMLSelectElement) {
+    const option = select.selectedOptions[0];
+    const low = Number(option.dataset.low);
+    const high = Number(option.dataset.high);
+    const card = select.closest<HTMLElement>('.choice-card')!;
+    card.querySelector('output')!.value = `${low}–${high}`;
+    const bar = card.querySelector<HTMLElement>('.track i')!;
+    bar.style.left = `${low*5}%`;
+    bar.style.width = `${(high-low)*5}%`;
+    card.querySelectorAll<HTMLElement>('.choice-wings i').forEach((wing, i) => {
+      wing.className = i < low ? 'sure' : i < high ? 'maybe' : '';
+    });
+    card.classList.remove('pop');
+    void card.offsetWidth;
+    card.classList.add('pop');
+  }
+  for (const select of selects) select.addEventListener('change', () => syncCard(select));
+  for (const btn of explore.querySelectorAll<HTMLButtonElement>('[data-pair]')) {
+    btn.addEventListener('click', () => {
+      const [a, b] = btn.dataset.pair!.split(',').map(Number);
+      selects[0].selectedIndex = a;
+      selects[1].selectedIndex = b;
+      syncCard(selects[0]);
+      syncCard(selects[1]);
     });
   }
+  explore.querySelector<HTMLButtonElement>('#bf-random')?.addEventListener('click', () => {
+    const n = selects[0].options.length;
+    const a = Math.floor(Math.random() * n);
+    let b = Math.floor(Math.random() * (n - 1));
+    if (b >= a) b++;
+    selects[0].selectedIndex = a;
+    selects[1].selectedIndex = b;
+    syncCard(selects[0]);
+    syncCard(selects[1]);
+  });
   // The transect walk: the counter moves along the 50 m line and counts butterflies in the band.
   const walker = document.querySelector<SVGGElement>('#t-walker')!;
   const count = document.querySelector<SVGTSpanElement>('#t-count')!;
@@ -135,8 +167,15 @@ const grass = Array.from({ length: 34 }, (_, i) => ({ x: 20 + i * 18 + seeded(i 
   .track i{display:block;height:100%;position:absolute;border-radius:6px}
   .butterfly-explore{width:min(820px,100%);margin:auto;padding:24px 18px 56px}
   .butterfly-explore h1{font:700 clamp(2rem,6vw,4rem)/1.05 var(--font-display)}
-  .butterfly-explore p{margin:12px 0}.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:16px;margin:20px 0 32px}
-  .choices label{padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:12px}.choices select{display:block;width:100%;margin:8px 0 18px;padding:8px}.choices output{font:700 2rem var(--font-display);color:var(--ui-action)}.choices .track{margin-top:12px}
+  .butterfly-explore p{margin:12px 0}.bf-presets{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 8px}
+  .choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:16px;margin:12px 0 32px}
+  .choice-card{display:grid;gap:10px;padding:18px;background:var(--surface);border:1.5px solid var(--line);border-radius:18px;box-shadow:var(--shadow);font-size:.8125rem;font-weight:700;color:var(--ink-2)}
+  .choice-card select{display:block;width:100%;color:var(--ink)}
+  .choice-num{display:flex;align-items:baseline;gap:6px;color:var(--ink-2);font-weight:600}
+  .choice-card output{font:750 2.2rem/1 var(--font-display);color:var(--ui-action)}
+  .choice-wings{margin:4px 0}
+  .choice-wings i{transition:background .25s ease,transform .25s ease}
+  .choice-card .track{margin-top:2px}.choice-card .track i{transition:left .35s cubic-bezier(.22,1.15,.36,1),width .35s cubic-bezier(.22,1.15,.36,1)}
   @media(prefers-reduced-motion:no-preference){.active .seen{animation:flutter .55s var(--delay) backwards}.active .track i{animation:open-range .5s both;transform-origin:left}@keyframes flutter{from{opacity:0;transform:translateY(8px) scaleX(.25)}}@keyframes open-range{from{transform:scaleX(0)}}}
   .row{display:grid;grid-template-columns:1fr auto;row-gap:6px;margin:clamp(6px,2.4cqh,18px) 0;padding:4px 0;border-radius:8px;transition:opacity .15s}
   .ranges.reading .row:not(.is-read){opacity:.4}

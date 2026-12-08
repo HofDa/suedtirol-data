@@ -47,7 +47,22 @@ export function createSoundtrack(button: HTMLButtonElement, page: string) {
   let scene = '';
   let wanted = false;
   let inStory = true;
+  let lastTick = 0;
   button.hidden = !score || !window.AudioContext;
+
+  function playNote(audio: AudioContext, dest: AudioNode, midi: number, start: number, duration: number, level: number, type: OscillatorType = score.voice) {
+    const oscillator = audio.createOscillator();
+    const envelope = audio.createGain();
+    oscillator.type = type;
+    oscillator.frequency.value = 440 * 2 ** ((midi - 69) / 12);
+    envelope.gain.setValueAtTime(.0001, start);
+    envelope.gain.exponentialRampToValueAtTime(level, start + .018);
+    envelope.gain.exponentialRampToValueAtTime(.0001, start + duration);
+    oscillator.connect(envelope).connect(dest);
+    oscillator.start(start);
+    oscillator.stop(start + duration);
+    oscillator.onended = () => { oscillator.disconnect(); envelope.disconnect(); };
+  }
 
   function fadeOut() {
     window.clearTimeout(repeat);
@@ -68,23 +83,10 @@ export function createSoundtrack(button: HTMLButtonElement, page: string) {
     bus = output;
     const motif = score.scenes[scene] ?? 'opening';
     const notes = motifs[motif];
-    function tone(midi: number, start: number, duration: number, level: number) {
-      const oscillator = audio!.createOscillator();
-      const envelope = audio!.createGain();
-      oscillator.type = score.voice;
-      oscillator.frequency.value = 440 * 2 ** ((midi - 69) / 12);
-      envelope.gain.setValueAtTime(.0001, start);
-      envelope.gain.exponentialRampToValueAtTime(level, start + .025);
-      envelope.gain.exponentialRampToValueAtTime(.0001, start + duration);
-      oscillator.connect(envelope).connect(output);
-      oscillator.start(start);
-      oscillator.stop(start + duration);
-      oscillator.onended = () => { oscillator.disconnect(); envelope.disconnect(); };
-    }
     function phrase() {
       const start = audio!.currentTime + .025;
-      tone(score.root - 12, start, score.beat * 5, .33);
-      notes.forEach((note, index) => tone(score.root + note, start + index * score.beat, score.beat * 2, .48));
+      playNote(audio!, output, score.root - 12, start, score.beat * 5, .33);
+      notes.forEach((note, index) => playNote(audio!, output, score.root + note, start + index * score.beat, score.beat * 2, .48));
       if (motif !== 'close') repeat = window.setTimeout(phrase, score.beat * 8000);
     }
     phrase();
@@ -107,8 +109,25 @@ export function createSoundtrack(button: HTMLButtonElement, page: string) {
   document.addEventListener('visibilitychange', sync);
   window.addEventListener('pagehide', fadeOut);
   window.addEventListener('pageshow', sync);
+
   return {
     step(id: string) { if (scene !== id) { scene = id; sync(); } },
     view(active: boolean) { if (inStory !== active) { inStory = active; sync(); } },
+    /** Soft tactile blip when scrubbing marks or navigating (only while sound is enabled). */
+    tick(pitchOffset = 0) {
+      if (!wanted || !context || context.state !== 'running' || !score) return;
+      const now = performance.now();
+      if (now - lastTick < 55) return;
+      lastTick = now;
+      playNote(context, context.destination, score.root + 12 + pitchOffset, context.currentTime + .005, .09, .055, 'sine');
+    },
+    /** Joyful completion chime when reaching the final step (only while sound is enabled). */
+    fanfare() {
+      if (!wanted || !context || context.state !== 'running' || !score) return;
+      const start = context.currentTime + .04;
+      [0, 4, 7, 12, 16].forEach((semi, idx) => {
+        playNote(context!, context!.destination, score.root + semi, start + idx * .075, .42, .065, 'triangle');
+      });
+    },
   };
 }
